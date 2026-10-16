@@ -163,6 +163,18 @@ function init() {
 	Board.refresh()  // Note: Board.refresh() internally calls Fight.refreshEntities()
 	Benchmark.stop('Map.refresh')
 
+	// BossPotiMalef: detect Potiron Maléfique, decode says, execute blocking plan
+	// (before BossFennel: in Fennel & Pumpkin, blocking the resurrection has priority over the puzzle)
+	Benchmark.start('BossPotiMalef')
+	BossPotiMalef.refresh()
+	if (BossPotiMalef.execute()) {
+		// Blocking action taken - refresh state
+		Fight.refresh()
+		Board.refresh()
+		BossPotiMalef.refresh()
+	}
+	Benchmark.stop('BossPotiMalef')
+
 	// BossFennel: detect boss fight, manage coefs, execute puzzle actions
 	Benchmark.start('BossFennel')
 	BossFennel.refresh()
@@ -176,17 +188,6 @@ function init() {
 
 	// BossNasu: samurai/ronin scoring alteration (no actions of its own)
 	BossNasu.refresh()
-
-	// BossPotiMalef: detect Potiron Maléfique, decode says, execute blocking plan
-	Benchmark.start('BossPotiMalef')
-	BossPotiMalef.refresh()
-	if (BossPotiMalef.execute()) {
-		// Blocking action taken - refresh state
-		Fight.refresh()
-		Board.refresh()
-		BossPotiMalef.refresh()
-	}
-	Benchmark.stop('BossPotiMalef')
 
 	// BossDalton: per-brother rules when playing a tagadalton leek
 	// (forced casts must happen before Scoring/MapDanger refresh)
