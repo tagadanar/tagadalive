@@ -74,6 +74,8 @@ class Consequences {
 
 	// Targets this chain made UNHEALABLE (hemorrhage) - COW, clone on first write
 	Set<Entity> _unhealable = <>
+	// Enemies this chain AMPUTATED (no weapon on their next turn) - COW, clone on first write
+	Set<Entity> _amputated = <>
 	// Targets whose poison only kills at their SECOND tick: scored, NOT dead - COW
 	Set<Entity> _pendingKill = <>
 
@@ -198,6 +200,9 @@ class Consequences {
 		this._pendingKill = (consequences._shared != null)
 			? consequences._shared!.pendingKill
 			: consequences._pendingKill
+		this._amputated = (consequences._shared != null)
+			? consequences._shared!.amputated
+			: consequences._amputated
 
 		// Propagate position swap data (reference - clone on write)
 		this._newObstacles = consequences._newObstacles
@@ -910,6 +915,29 @@ class Consequences {
 		if (entity.isUnhealable) return true
 		if (_shared != null) return _shared.isUnhealable(entity)
 		return setContains(this._unhealable, entity)
+	}
+
+	/*
+	 * Mark an enemy as AMPUTATED by this chain (COW - clones on first write): its weapons
+	 * leave the danger, so the danger caches need their own key.
+	 */
+	void markAmputated(Entity entity) {
+		if (setContains(this._amputated, entity)) return;
+		this._amputated = clone(this._amputated) as Set<Entity>
+		setPut(this._amputated, entity)
+		this.isAlteringDanger = true
+		this.hashcode = 31 * this.hashcode + entity.id
+		this.hashcode = 31 * this.hashcode + STATE_AMPUTATED
+	}
+
+	/*
+	 * True when the entity cannot use a weapon on its next turn: amputated at turn start,
+	 * or by an earlier action of this chain.
+	 */
+	boolean isAmputated(Entity entity) {
+		if (entity.isAmputated) return true
+		if (_shared != null) return _shared.isAmputated(entity)
+		return setContains(this._amputated, entity)
 	}
 
 	/*

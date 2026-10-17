@@ -419,6 +419,12 @@ EffectCache.registerHandlers([
 			snap.effectScore += EffectHandlers.unhealableValue(entityTarget, allyDmgBefore, BattleState.selfDamagePotential, snap)
 			return;
 		}
+		if (effect.min == STATE_AMPUTATED) {
+			// No weapon on its next turn (it goes at our next turn start): Damages drops its
+			// weapons from the danger. The saber's mask is 31, an ally hit is not modelled.
+			if (!entityTarget.isFriend) snap.markAmputated(entityTarget)
+			return;
+		}
 		if (effect.min != STATE_STERILE) return;
 		if (entityTarget.isFriend) return;          // saber mask is 31: allies can be hit
 		if (entityTarget.isSterile) return;         // never stacks, refresh buys ~nothing

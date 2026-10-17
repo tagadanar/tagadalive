@@ -79,6 +79,12 @@ Consequences.registerHandlers([
 			conseq.score += EffectHandlers.unhealableValue(entityTarget, allyDmgBefore, 0.0, conseq)
 			return;
 		}
+		if (effect.min == STATE_AMPUTATED) {
+			// No weapon on its next turn (it goes at our next turn start): Damages drops its
+			// weapons from the danger. The saber's mask is 31, an ally hit is not modelled.
+			if (!entityTarget.isFriend) conseq.markAmputated(entityTarget)
+			return;
+		}
 		if (effect.min != STATE_STERILE) return;
 		// The saber's target mask is 31 (everyone), so allies really can be hit.
 		if (entityTarget.isFriend) return;

@@ -73,6 +73,8 @@ class Entity {
 	boolean isStatic = false     // ADD_STATE value 11 - no STATE_STATIC constant in leekwars api
 	boolean isInvincible = false // ADD_STATE value STATE_INVINCIBLE (3)
 	boolean isSterile = false    // ADD_STATE value STATE_STERILE (12) - cannot summon
+	boolean isAmputated = false  // ADD_STATE value STATE_AMPUTATED (13) on its next turn (self: this turn) -
+	                             // no weapon until the caster's next turn start; weapons dropped from items
 	boolean isUnhealable = false // ADD_STATE value STATE_UNHEALABLE (2) - gains no HP from heals,
 	                             // raw heals, steal life, vampirism or vitality (max life still grows)
 	boolean isCrystal = false    // Fennel King boss: crystal that must NOT be damaged
@@ -261,6 +263,7 @@ class Entity {
 		this.isRooted = false
 		this.isInvincible = false
 		this.isSterile = false
+		this.isAmputated = false
 		this.isUnhealable = false
 		this.hasCovid = false
 		this.antidoteCD = 5
@@ -327,6 +330,7 @@ class Entity {
 				else if(effect.value == STATE_UNHEALABLE) this.isUnhealable = true
 				else if(effect.value == STATE_ROOTED) this.isRooted = true
 				else if(effect.value == 11) this.isStatic = true // no STATE_STATIC constant in leekwars api
+				else if(effect.value == STATE_AMPUTATED && this._amputatedNextTurn(effect)) this.isAmputated = true
 				continue
 			}
 			push(effects, effect)
@@ -384,6 +388,28 @@ class Entity {
 					break;
 			}
 		}
+		// Amputated: useWeapon/setWeapon fail, so weapons leave every item list built from
+		// items (our actions, enemy danger, ally damage)
+		if (this.isAmputated) {
+			Array<Item> kept = []
+			for (Item item in this.items) {
+				if (!item.isWeap) push(kept, item)
+			}
+			this.items = kept
+		}
+	}
+
+	/*
+	 * Amputation goes at its caster's next turn start (generator EffectAddState): the playing
+	 * entity is amputated now, another one only if it starts before the caster. Unknown caster
+	 * rank: assume it is gone, so the weapon threat stays counted.
+	 */
+	boolean _amputatedNextTurn(EntityEffect effect) {
+		if (this.id == Fight.self.id) return true
+		integer? casterRank = Fight.nextStartRank[effect.casterId]
+		integer? targetRank = Fight.nextStartRank[this.id]
+		if (casterRank == null || targetRank == null) return false
+		return EntityEffect.ownTurns(effect.turns, casterRank!, targetRank!) > 0
 	}
 
 	/*

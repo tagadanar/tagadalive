@@ -15,6 +15,7 @@ class EffectSnapshot {
 	Set<Entity> killed
 	Set<Entity> targets
 	Set<Entity> unhealable   // Targets this snapshot makes UNHEALABLE (hemorrhage)
+	Set<Entity> amputated    // Enemies this snapshot AMPUTATES (no weapon on their next turn)
 	Set<Entity> pendingKill  // Targets whose poison only kills at their SECOND tick
 
 	// Precomputed metadata
@@ -45,6 +46,7 @@ class EffectSnapshot {
 		this.killed = <>
 		this.targets = <>
 		this.unhealable = <>
+		this.amputated = <>
 		this.pendingKill = <>
 		this.effectScore = 0.0
 		this.opportunityCost = 0.0
@@ -249,6 +251,21 @@ class EffectSnapshot {
 	 */
 	boolean isUnhealable(Entity entity) {
 		return entity.isUnhealable || setContains(this.unhealable, entity)
+	}
+
+	/*
+	 * Mark an enemy as AMPUTATED by this snapshot: its weapons leave the danger.
+	 */
+	void markAmputated(Entity entity) {
+		if (setContains(this.amputated, entity)) return;
+		setPut(this.amputated, entity)
+		this.isAlteringDanger = true
+		this.hashcode = 31 * this.hashcode + entity.id
+		this.hashcode = 31 * this.hashcode + STATE_AMPUTATED
+	}
+
+	boolean isAmputated(Entity entity) {
+		return entity.isAmputated || setContains(this.amputated, entity)
 	}
 
 	/*

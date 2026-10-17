@@ -154,6 +154,7 @@ class Item {
 		WEAPON_SCYTHE: 17,
 		WEAPON_DESERT_SABER: 17,     // Damage + STERILE rider; the state gates the
 		                             // ENEMY's turn, so it constrains nothing in ours
+		WEAPON_GLOWING_SABER: 17,    // Damage + AMPUTATED rider, same reasoning
 		CHIP_FLASH: 17,
 		CHIP_PUNISHMENT: 17,
 		CHIP_PLASMA: 17,

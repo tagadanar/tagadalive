@@ -140,8 +140,12 @@ class Damages {
 				integer eStr = e.getCurrentStr(consequences)
 				integer eHP = e.getCurrentHP(consequences)
 				integer eMgc = e.getCurrentMgc(consequences)
+				// Amputated by this combo: no weapon on its turn, its TP goes to its chips
+				// (amputated at turn start: its weapons already left offensiveItems)
+				boolean amputated = consequences && consequences.isAmputated(e)
 
 				for (Item item in e.offensiveItems) {
+					if (amputated && item.isWeap) continue
 					Map<Cell, real>? itemMap = MapDanger._map_entity_item_danger[e]![item]
 					if (itemMap == null) continue  // Item not processed (early exit in MapDanger)
 

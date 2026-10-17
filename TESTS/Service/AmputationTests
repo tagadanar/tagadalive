@@ -1,0 +1,64 @@
+include('../includesTests')
+
+// STATE_AMPUTATED: no weapon until the caster's next turn start (generator EffectAddState)
+
+function testAmputatedNextTurn() {
+	Array<Entity> order = Fight.getEntitiesAfterSelfInOrder()
+	if (count(order) == 0 || count(Fight.self.items) == 0) return;
+	Entity target = order[0]
+	integer itemId = Fight.self.items[0].id
+	// We cast it: the target plays before our next turn start
+	EntityEffect byUs = EntityEffect([EFFECT_ADD_STATE, STATE_AMPUTATED, Fight.self.id, 1, false, itemId, target.id, 0])
+	assertEquals("AmputationTests::byUsHoldsOnItsTurn", true, target._amputatedNextTurn(byUs))
+	// Cast by the target itself: gone at its own turn start
+	EntityEffect byItself = EntityEffect([EFFECT_ADD_STATE, STATE_AMPUTATED, target.id, 1, false, itemId, target.id, 0])
+	assertEquals("AmputationTests::goneAtCasterStart", false, target._amputatedNextTurn(byItself))
+	// The playing entity is amputated now, whoever cast it
+	EntityEffect onSelf = EntityEffect([EFFECT_ADD_STATE, STATE_AMPUTATED, target.id, 1, false, itemId, Fight.self.id, 0])
+	assertEquals("AmputationTests::selfAmputatedNow", true, Fight.self._amputatedNextTurn(onSelf))
+}
+
+function testChainMarksAmputated() {
+	if (count(Fight.self.items) == 0) return;
+	for (Entity e in Fight.getEnemiesAlive()) {
+		Consequences c = Consequences()
+		integer hashBefore = c.hashcode
+		c.markAmputated(e)
+		assertEquals("AmputationTests::markAltersDanger", true, c.isAlteringDanger)
+		assertEquals("AmputationTests::markChangesHash", true, c.hashcode != hashBefore)
+		assertEquals("AmputationTests::isAmputated", true, c.isAmputated(e))
+		// A later action keeps both the amputation and the danger flag
+		Action next = Action(Fight.self.items[0], Fight.self.cell, Fight.self.cell, c, true)
+		assertEquals("AmputationTests::chainKeepsAmputated", true, next.consequences.isAmputated(e))
+		assertEquals("AmputationTests::chainKeepsAlteringDanger", true, next.consequences.isAlteringDanger)
+		return;
+	}
+}
+
+// An enemy amputated by the combo threatens no more than before, summed where it can walk
+function testDangerSkipsWeapons() {
+	for (Entity e in Fight.getEnemiesAlive()) {
+		boolean hasWeapon = false
+		for (Item item in e.offensiveItems) {
+			if (item.isWeap) hasWeapon = true
+		}
+		if (!hasWeapon) continue
+		Consequences c = Consequences()
+		c.markAmputated(e)
+		real intact = 0.0
+		real cut = 0.0
+		for (Cell cell : integer mp in e.reachableCells) {
+			intact += Damages.computeDanger(cell, null).dmg
+			cut += Damages.computeDanger(cell, c).dmg
+		}
+		debug("AmputationTests: danger over its reachable cells " + round(intact) + " -> " + round(cut) + " (" + e.name + ")")
+		assertEquals("AmputationTests::dangerNotHigher", true, cut <= intact)
+		return;
+	}
+}
+
+function checkAmputation() {
+	testAmputatedNextTurn()
+	testChainMarksAmputated()
+	testDangerSkipsWeapons()
+}
