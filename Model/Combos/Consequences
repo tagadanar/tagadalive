@@ -140,6 +140,8 @@ class Consequences {
 		this.currentWeapon = consequences.currentWeapon
 		this.hashcode = consequences.hashcode
 		this.dangerMPHash = consequences.dangerMPHash
+		// The danger hash describes the whole chain: an action that alters nothing keeps it
+		this.isAlteringDanger = consequences.isAlteringDanger
 		this.score = consequences.score ?? 0.0
 
 		// COPY-ON-WRITE: Handle different parent modes
