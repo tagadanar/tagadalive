@@ -19,4 +19,6 @@ class BossFennel {
 
 	static void refresh() {}
 	static boolean execute() { return false }
+	static void executePostBlock() {}
+	static integer getReservedTP() { return 0 }
 }

@@ -23,7 +23,9 @@ class BattleState {
 	static boolean enemyHasOTK = false // any enemy has STR >= 400, AGI >= 400, SNC >= 400
 	static boolean enemyHasHighAgi = false // any enemy has AGI >= 800 (bramble value in OTK)
 	static boolean allyHasStr = false  // any ally has STR >= 200 (for vuln value)
-	static boolean allyHasMultiHit = false   // an ally carries MACHINE_GUN / ILLICIT_GRENADE_LAUNCHER: abs vuln on enemies pays per hit
+	static boolean allyHasMultiHit = false   // an ally carries MACHINE_GUN / ILLICIT_GRENADE_LAUNCHER / DEVIL_STRIKE: abs vuln on enemies pays per hit
+	static integer allyHitters = 0           // ally leeks carrying one of those: how many hits an abs vuln gets paid by
+	static integer allyJLasers = 0           // ally leeks carrying the J-Laser: they strip an enemy's abs shield too
 	static boolean enemyHasAbsThreat = false // an enemy carries MACHINE_GUN / ILLICIT_GRENADE_LAUNCHER / J_LASER: our abs shield pays per hit
 	static boolean allyHasScience = false // any ally has SNC >= 400. Read only by getTeamCompModifier; see getShieldStatusModifier on why science does not gate shield-stripping
 	static boolean allyHasPsn = false  // any ally has MGC >= 200 (for enemy antidote map)
@@ -33,8 +35,9 @@ class BattleState {
 	static boolean enemyHasHemorrhage = false // any enemy owns CHIP_HEMORRHAGE (for the danger map)
 	static real allyLeekMeanStr = 0.0 // mean STR of ally leeks (for enemy vuln scaling)
 
-	// Weapons whose many hits each go through the target's abs shield
-	static Map<integer, boolean> MULTI_HIT_WEAPONS = [WEAPON_MACHINE_GUN: true, WEAPON_ILLICIT_GRENADE_LAUNCHER: true]
+	// Items whose many hits each go through the target's abs shield
+	static Map<integer, boolean> MULTI_HIT_ITEMS = [WEAPON_MACHINE_GUN: true, WEAPON_ILLICIT_GRENADE_LAUNCHER: true, CHIP_DEVIL_STRIKE: true]
+	static Map<integer, boolean> J_LASER_ONLY = [WEAPON_J_LASER: true]
 	// ... plus the J-Laser, which strips our abs shield
 	static Map<integer, boolean> ABS_THREAT_WEAPONS = [WEAPON_MACHINE_GUN: true, WEAPON_ILLICIT_GRENADE_LAUNCHER: true, WEAPON_J_LASER: true]
 
@@ -94,6 +97,14 @@ class BattleState {
 		return false
 	}
 
+	// Weapons and chips (no early break: chips come after the weapons)
+	static boolean _hasItem(Entity entity, Map<integer, boolean> itemIds) {
+		for (Item item in entity.items) {
+			if (itemIds[item.id]) return true
+		}
+		return false
+	}
+
 	/*
 	 * Refresh all battle state data.
 	 * Called once per turn before Scoring.refresh().
@@ -107,6 +118,8 @@ class BattleState {
 		allyLeekCount = 0
 		allyHasStr = false
 		allyHasMultiHit = false
+		allyHitters = 0
+		allyJLasers = 0
 		enemyHasAbsThreat = false
 		allyHasScience = false
 		allyHasPsn = false
@@ -146,8 +159,9 @@ class BattleState {
 				if (bt == BULB_FIRE || bt == BULB_ICED || bt == BULB_LIGHTNING || bt == BULB_ROCKY) {
 					countStrBulbs++
 				}
-			} else if (!allyHasMultiHit && BattleState._hasWeapon(entity, BattleState.MULTI_HIT_WEAPONS)) {
-				allyHasMultiHit = true
+			} else {
+				if (BattleState._hasItem(entity, BattleState.MULTI_HIT_ITEMS)) allyHitters++
+				if (BattleState._hasWeapon(entity, BattleState.J_LASER_ONLY)) allyJLasers++
 			}
 
 			// Check for ally with significant strength
@@ -218,6 +232,7 @@ class BattleState {
 				if (entity.totalLife > maxAllyMaxHP) maxAllyMaxHP = entity.totalLife
 			}
 		}
+		allyHasMultiHit = allyHitters > 0
 
 		// === Combined enemy loop ===
 		// Handles: enemyHasStr flag, enemy life sum
