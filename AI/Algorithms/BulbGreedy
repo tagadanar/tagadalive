@@ -10,6 +10,9 @@
  */
 class BulbGreedy {
 
+	// Walk distance back to the resurrection cell this turn (null: no cell to block)
+	static Map<Cell, integer>? _bossReach = null
+
 	/*
 	 * Callback passed to summon(). Bootstraps world state and runs bulb AI.
 	 * Used by Combo.play() for both normal and delayed summons.
@@ -122,6 +125,7 @@ class BulbGreedy {
 				bossReach = MapPath.getCachedReachableCells(Board.cells[bossCell]!, currentMP, ignoreCells, <>)
 			}
 		}
+		BulbGreedy._bossReach = bossReach
 
 		// Special case: wizard bulb poisons ally with POISON_TO_SCIENCE passive
 		if (Fight.self.extendedType == BULB_WIZARD) {
@@ -274,7 +278,7 @@ class BulbGreedy {
 			// Targets.getTargets, and Combo.play casts it on the cell we stand on.
 			if (item.minRange == 0 && item.maxRange == 0 && item.isAOE) {
 				Action aoeAction = BulbGreedy.createAction(item, currentCell, Fight.selfCell, parentCsq)
-				if (aoeAction.score != null && aoeAction.score! > bestScore) {
+				if (aoeAction.score != null && aoeAction.score! > bestScore && BulbGreedy.keepsBossCell(aoeAction)) {
 					bestScore = aoeAction.score!
 					bestAction = aoeAction
 				}
@@ -289,7 +293,7 @@ class BulbGreedy {
 				if (item.minRange == 0) {
 					// Use currentCell (may have moved), not Fight.self.cell (start of turn)
 					Action action = BulbGreedy.createAction(item, currentCell, Fight.selfCell, parentCsq)
-					if (action.score != null && action.score! > bestScore) {
+					if (action.score != null && action.score! > bestScore && BulbGreedy.keepsBossCell(action)) {
 						bestScore = action.score
 						bestAction = action
 					}
@@ -315,7 +319,7 @@ class BulbGreedy {
 				// Create and score action
 				Action action = BulbGreedy.createAction(item, useCell, targetCell, parentCsq)
 
-				if (action.score! > bestScore) {
+				if (action.score! > bestScore && BulbGreedy.keepsBossCell(action)) {
 					bestScore = action.score!
 					bestAction = action
 				}
@@ -323,6 +327,18 @@ class BulbGreedy {
 		}
 
 		return bestAction
+	}
+
+	/*
+	 * Whether the boss cell is still walkable after this action. The cast cell is already
+	 * filtered (filterBossCompatible), but an action can move the bulb itself: inversion
+	 * swaps it onto its target's cell (fight 54460580: c115 left 6 cells away). O(1).
+	 */
+	static boolean keepsBossCell(Action action) {
+		if (BulbGreedy._bossReach == null) return true
+		Consequences csq = action.consequences
+		integer? back = BulbGreedy._bossReach![csq.currentCell]
+		return back != null && back <= csq.currentMP
 	}
 
 	/*

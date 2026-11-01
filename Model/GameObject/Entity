@@ -435,6 +435,10 @@ class Entity {
 	 */
 	void init(){
 		this.entitiesWhoPlayBefore = Fight.getEntitiesWhoPlayBefore(this)
+		// Rebuilt, not accumulated: a bulb's Entity is first initialised in its summoner's
+		// turn (summoner and those between "play before" it), then again in its own turn,
+		// when they have all played and their cells stay occupied (fight 54461038)
+		this.cellsToIgnore = <>
 		for(Entity entity in this.entitiesWhoPlayBefore) {
 			// cellsToIgnore marks cells that will be free by the time we walk there,
 			// because their owner plays before us and moves away. A rooted entity
