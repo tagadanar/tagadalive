@@ -726,6 +726,9 @@ class EffectHandlers {
 		// Base value for having a bulb (intrinsic strategic value)
 		real? baseValueMaybe = ScoringConfig.SUMMON_VALUES[bulbType]
 		real baseValue = baseValueMaybe ?? ScoringConfig.SUMMON_VALUE_DEFAULT
+		// Corn heals: worth its base as far as we are missing HP; a sliver at full life, so it
+		// still goes out when nothing better uses the TP
+		if (bulbType == PLANT_CORN) baseValue *= max(MapSummon.CORN_IDLE_RATIO, MapSummon.cornNeedRatio())
 
 		// Computed score from simulation (includes: dmg*coef + kill bonus + distFactor)
 		real computedScore = 0

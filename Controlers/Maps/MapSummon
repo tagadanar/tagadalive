@@ -140,9 +140,10 @@ class MapSummon {
 				continue
 			}
 
-			Array<SummonCandidate> candidates = MapSummon._evaluateSummonChip(
-				item, profile, summonerLevel
-			)
+			Array<SummonCandidate> candidates
+			if (profile.bulbType == PLANT_CORN) candidates = MapSummon._evaluateCorn(item, profile, summonerLevel)
+			else if (profile.bulbType == PLANT_CHILLI_PEPPER) candidates = MapSummon._evaluateChilli(item, profile, summonerLevel)
+			else candidates = MapSummon._evaluateSummonChip(item, profile, summonerLevel)
 			_candidates[item.id] = candidates
 
 			// Build O(1) lookup map by cell
@@ -618,6 +619,235 @@ class MapSummon {
 		}
 		if (count(actions) == 0) return 0
 		return BulbSimulator.knapsackDamage(actions, stats.tp)  // reuse knapsack algo
+	}
+
+	// Missing-HP share (of our max life) at which the corn's base value is full
+	static final real CORN_FULL_NEED_RATIO = 0.3
+	// Share of the corn's base value kept at full life: cast only when nothing better uses the TP
+	static final real CORN_IDLE_RATIO = 0.1
+	static final integer PLANT_ZONE = 3   // summons.json "zone" of corn and chilli; sugar/piquant reach 3 too
+	// Chilli: score per cell closer to the enemy barycentre (a tie-break, "slightly better")
+	static final real CHILLI_BARY_WEIGHT = 5.0
+
+	/*
+	 * How much we need a corn now, 0..1: our missing HP (plus the poison tick to come) over
+	 * CORN_FULL_NEED_RATIO of our max life. 0 at full life, so a corn is not cast for nothing.
+	 */
+	static real cornNeedRatio() {
+		real missing = Fight.self.totalLife - Fight.self.life + max(0, Fight.self.psnTurn)
+		if (missing <= 0) return 0.0
+		return min(1.0, missing / (Fight.self.totalLife * CORN_FULL_NEED_RATIO))
+	}
+
+	/*
+	 * One wake of a corn on an ally: its sugar/popcorn knapsack, capped by the ally's missing
+	 * HP (plus its poison tick), times the ally's HP coef. 0 for an ally at full life.
+	 */
+	static real cornWakeValue(BulbStats stats, Array<Item> chips, Entity ally, Consequences? csq) {
+		real need = ally.getCurrentMaxHP(csq) - ally.getCurrentHP(csq) + max(0, ally.psnTurn)
+		if (need <= 0) return 0.0
+		real heal = MapSummon._calcKnapsackHealForAlly(stats, chips, ally)
+		return min(heal, need) * Scoring.getDynamicCoef(ally, Stats.HP, csq)
+	}
+
+	/*
+	 * Corn (healer plant, 0 MP): planted DEFENSIVELY, within our reach, where hurt allies stand.
+	 * A cell is worth one wake on each hurt ally in its zone; we count as in its zone whenever
+	 * we can walk there this turn (walking in wakes it - MapPosition._cornWakeBonus). Ties go
+	 * to the cell farthest from the nearest enemy. No hurt ally: no candidate.
+	 * O(cells within summon range × allies).
+	 */
+	static Array<SummonCandidate> _evaluateCorn(Item summonItem, BulbProfile profile, integer summonerLevel) {
+		BulbStats stats = profile.computeStats(summonerLevel)
+		Array<Item> chips = []
+		for (integer chipId in BULB_OFFENSIVE_CHIPS[PLANT_CORN] ?? []) {
+			Item? chip = Items.getItem(chipId)
+			if (chip != null) push(chips, chip)
+		}
+		if (count(chips) == 0) return []
+
+		Array<Entity> hurt = []
+		Array<real> values = []
+		for (Entity ally in Fight.getAlliesAlive()) {
+			if (ally.isPlant) continue
+			real v = MapSummon.cornWakeValue(stats, chips, ally, null)
+			if (v <= 0) continue
+			push(hurt, ally)
+			push(values, v)
+		}
+		// Nobody hurt: still offer cells (idle cast, CORN_IDLE_RATIO), scored on the tie-break
+		if (count(hurt) == 0) {
+			push(hurt, Fight.self)
+			push(values, 0.0)
+		}
+
+		Entity? nearestEnemy = null
+		integer nearestDist = 999
+		for (Entity e in Fight.getEnemiesAlive()) {
+			if (e.isPlant || e.isStatic) continue
+			integer d = getCellDistance(e.cell.id, Fight.self.cell.id)
+			if (d < nearestDist) { nearestDist = d; nearestEnemy = e }
+		}
+
+		Map<Cell, integer> leekReachable = Fight.self.reachableCells
+		integer selfReach = PLANT_ZONE + Fight.self.mp
+		Array<SummonCandidate> candidates = []
+		Map<Cell, integer> around = MapPath.getReachableCells([Fight.self.cell: 0], summonItem.maxRange + Fight.self.mp, <>)
+		for (Cell cell : integer walk in around) {
+			if (Board.entityCells[cell] != null) continue
+			integer selfDist = getCellDistance(cell.id, Fight.self.cell.id)
+			real score = 0.0
+			Entity best = Fight.self
+			real bestV = 0.0
+			boolean covers = false
+			for (integer i = 0; i < count(hurt); i++) {
+				Entity a = hurt[i]
+				boolean inZone = a == Fight.self
+					? selfDist <= selfReach
+					: getCellDistance(cell.id, a.cell.id) <= PLANT_ZONE
+				if (!inZone) continue
+				covers = true
+				score += values[i]
+				if (values[i] > bestV) { bestV = values[i]; best = a }
+			}
+			if (!covers) continue
+			// Defensive: away from the nearest enemy (a tie-break, 1 point a cell)
+			if (nearestEnemy != null) score += getCellDistance(cell.id, nearestEnemy!.cell.id)
+			if (score <= 0) continue
+
+			// Cheapest reachable cell we can cast it from
+			Cell? bestFrom = null
+			integer bestCost = 9999
+			for (Cell castCell in Targets.getCellsToUseItemOnCell(summonItem, cell, [Fight.self.id])) {
+				integer? cost = leekReachable[castCell]
+				if (cost != null && cost < bestCost) { bestCost = cost; bestFrom = castCell }
+			}
+			if (selfDist >= summonItem.minRange && selfDist <= summonItem.maxRange) bestFrom = Fight.self.cell
+			if (bestFrom == null) continue
+			push(candidates, SummonCandidate(cell, bestFrom, score, best, bestV, selfDist, 0))
+		}
+		return arraySort(candidates, (SummonCandidate a, SummonCandidate b) -> integer {
+			if (a.score > b.score) return -1
+			if (b.score > a.score) return 1
+			return 0
+		}) as Array<SummonCandidate>
+	}
+
+	// Chilli wake values, per turn and summoner: enemy -> one wake's damage score, cell -> sum
+	static Map<Entity, real> _chilliEnemyValue = [:]
+	static Map<Cell, real> _chilliCellValue = [:]
+	static integer _chilliTurn = -1
+	static integer _chilliSelf = -1
+
+	/*
+	 * One chilli wake (piquant/capsaicin knapsack, chilli stats from our level) on each enemy,
+	 * as a positive score. O(enemies), once per turn and summoner.
+	 */
+	static Map<Entity, real> chilliEnemyValues() {
+		if (_chilliTurn == getTurn() && _chilliSelf == Fight.self.id) return _chilliEnemyValue
+		_chilliTurn = getTurn()
+		_chilliSelf = Fight.self.id
+		_chilliEnemyValue = [:]
+		_chilliCellValue = [:]
+		BulbProfile? profile = PROFILES[CHIP_CHILLI_PEPPER]
+		if (profile == null) return _chilliEnemyValue
+		BulbStats stats = profile!.computeStats(Fight.self.level)
+		Array<Item> chips = []
+		for (integer chipId in BULB_OFFENSIVE_CHIPS[PLANT_CHILLI_PEPPER] ?? []) {
+			Item? chip = Items.getItem(chipId)
+			if (chip != null) push(chips, chip)
+		}
+		for (Entity e in Fight.getEnemiesAlive()) {
+			if (e.isInvincible || BossFennel.shouldNotTarget(e)) continue
+			real dmg = MapSummon._calcKnapsackDamageForEnemy(stats, chips, e)
+			if (dmg <= 0) continue
+			_chilliEnemyValue[e] = MapSummon.computeDamageScore(dmg, e)
+		}
+		return _chilliEnemyValue
+	}
+
+	/*
+	 * What waking a chilli on `cell` is worth now: one wake on every enemy in its zone.
+	 */
+	static real chilliWakeValue(Cell cell) {
+		Map<Entity, real> values = MapSummon.chilliEnemyValues()
+		real? cached = _chilliCellValue[cell]
+		if (cached != null) return cached!
+		real total = 0.0
+		for (Entity e : real v in values) {
+			if (getCellDistance(cell.id, e.cell.id) <= PLANT_ZONE) total += v
+		}
+		_chilliCellValue[cell] = total
+		return total
+	}
+
+	/*
+	 * Chilli (attacking plant, 0 MP): planted OFFENSIVELY. A cell is worth one wake on every
+	 * enemy in its zone (our walk-in or its next move wakes it), half for an enemy that can walk
+	 * into the zone on its turn; then slightly better closer to the enemy barycentre.
+	 * O(cells within summon range × enemies); cast cells resolved only for the best ones.
+	 */
+	static Array<SummonCandidate> _evaluateChilli(Item summonItem, BulbProfile profile, integer summonerLevel) {
+		Map<Entity, real> values = MapSummon.chilliEnemyValues()
+		if (mapSize(values) == 0) return []
+		real bx = 0.0
+		real by = 0.0
+		integer n = 0
+		for (Entity e : real v in values) {
+			bx += e.cell.x
+			by += e.cell.y
+			n++
+		}
+		bx /= n
+		by /= n
+
+		Array<SummonCandidate> scored = []
+		Map<Cell, integer> around = MapPath.getReachableCells([Fight.self.cell: 0], summonItem.maxRange + Fight.self.mp, <>)
+		for (Cell cell : integer walk in around) {
+			if (Board.entityCells[cell] != null) continue
+			real score = 0.0
+			Entity? best = null
+			real bestV = 0.0
+			for (Entity e : real v in values) {
+				integer d = getCellDistance(cell.id, e.cell.id)
+				real w = d <= PLANT_ZONE ? 1.0 : (d <= PLANT_ZONE + e.mp ? 0.5 : 0.0)
+				if (w <= 0) continue
+				score += w * v
+				if (w * v > bestV) { bestV = w * v; best = e }
+			}
+			if (best == null) continue
+			real bary = abs(cell.x - bx) + abs(cell.y - by)
+			score += CHILLI_BARY_WEIGHT * max(0.0, 10.0 - bary)
+			push(scored, SummonCandidate(cell, Fight.self.cell, score, best!, bestV, getCellDistance(cell.id, best!.cell.id), 0))
+		}
+		scored = arraySort(scored, (SummonCandidate a, SummonCandidate b) -> integer {
+			if (a.score > b.score) return -1
+			if (b.score > a.score) return 1
+			return 0
+		}) as Array<SummonCandidate>
+
+		// Cast cell for the best cells only (Targets is the costly part)
+		Map<Cell, integer> leekReachable = Fight.self.reachableCells
+		Array<SummonCandidate> candidates = []
+		for (SummonCandidate c in scored) {
+			if (count(candidates) >= 8) break
+			integer selfDist = getCellDistance(c.cell.id, Fight.self.cell.id)
+			Cell? bestFrom = null
+			if (selfDist >= summonItem.minRange && selfDist <= summonItem.maxRange
+				&& (!summonItem.needLOS || lineOfSight(Fight.self.cell.id, c.cell.id, [Fight.self.id]))) {
+				bestFrom = Fight.self.cell
+			} else {
+				integer bestCost = 9999
+				for (Cell castCell in Targets.getCellsToUseItemOnCell(summonItem, c.cell, [Fight.self.id])) {
+					integer? cost = leekReachable[castCell]
+					if (cost != null && cost < bestCost) { bestCost = cost; bestFrom = castCell }
+				}
+			}
+			if (bestFrom == null) continue
+			c.fromCell = bestFrom!
+			push(candidates, c)
+		}
+		return candidates
 	}
 
 	/*

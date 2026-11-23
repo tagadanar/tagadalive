@@ -524,24 +524,101 @@ class MapPosition {
 		return bonus
 	}
 
+	// Allied corns / chillies we can still wake this turn by walking into their zone
+	// (State.awakePlant: one wake per plant and per entity's turn), and one corn wake's heal
+	// on us. Per turn and entity.
+	static Array<Cell> _chilliCells = []
+	static Array<Cell> _cornCells = []
+	static real _cornHeal = 0.0
+	static integer _cornTurn = -1
+	static integer _cornSelf = -1
+
+	static void _refreshPlants() {
+		if (_cornTurn == getTurn() && _cornSelf == Fight.self.id) return;
+		_cornTurn = getTurn()
+		_cornSelf = Fight.self.id
+		_cornCells = []
+		_chilliCells = []
+		_cornHeal = 0.0
+		if (Fight.self.isBulb || Fight.self.isPlant) return;  // corn stats follow the leek's level
+		BulbProfile? profile = MapSummon.PROFILES[CHIP_CORN]
+		if (profile == null) return;
+		Array<Item> chips = []
+		for (integer chipId in MapSummon.BULB_OFFENSIVE_CHIPS[PLANT_CORN] ?? []) {
+			Item? chip = Items.getItem(chipId)
+			if (chip != null) push(chips, chip)
+		}
+		_cornHeal = MapSummon._calcKnapsackHealForAlly(profile!.computeStats(Fight.self.level), chips, Fight.self)
+		for (Entity ally in Fight.getAlliesAlive()) {
+			if (!ally.isPlant) continue
+			if (ally.extendedType != PLANT_CORN && ally.extendedType != PLANT_CHILLI_PEPPER) continue
+			Array<integer>? woke = getPlantTriggers(ally.id)
+			if (woke != null && inArray(woke!, Fight.self.id)) continue
+			push(ally.extendedType == PLANT_CORN ? _cornCells : _chilliCells, ally.cell)
+		}
+	}
+
+	/*
+	 * What the allied plants (on the board, or planted by this combo) woken by ending the move
+	 * on `cell` give: we start outside a zone and stop inside it. A corn heals us (capped by
+	 * our missing HP), a chilli hits the enemies in its zone (MapSummon.chilliWakeValue).
+	 * O(plants); 0 without a plant to wake.
+	 */
+	static real _plantWakeBonus(Cell from, Cell cell, Consequences? csq) {
+		integer zone = MapSummon.PLANT_ZONE
+		integer wakes = 0
+		real chilli = 0.0
+		for (Cell c in _cornCells) {
+			if (getCellDistance(from.id, c.id) > zone && getCellDistance(cell.id, c.id) <= zone) wakes++
+		}
+		for (Cell c in _chilliCells) {
+			if (getCellDistance(from.id, c.id) > zone && getCellDistance(cell.id, c.id) <= zone) chilli += MapSummon.chilliWakeValue(c)
+		}
+		if (csq != null) {
+			for (Cell c : PendingBulb pb in csq.pendingBulbs) {
+				if (pb.bulbType != PLANT_CORN && pb.bulbType != PLANT_CHILLI_PEPPER) continue
+				if (getCellDistance(from.id, c.id) <= zone || getCellDistance(cell.id, c.id) > zone) continue
+				if (pb.bulbType == PLANT_CORN) wakes++
+				else chilli += MapSummon.chilliWakeValue(c)
+			}
+		}
+		if (wakes == 0) return chilli
+		real need = Fight.self.getCurrentMaxHP(csq) - Fight.self.getCurrentHP(csq) + max(0, Fight.self.psnTurn)
+		if (need <= 0) return chilli
+		return chilli + min(_cornHeal * wakes, need) * Scoring.getDynamicCoef(Fight.self, Stats.HP, csq)
+	}
+
 	/*
 	 * Find the best position from reachable cells.
+	 * Adds the plant wake value (_plantWakeBonus) outside the per-cell cache: it depends on `from`.
 	 */
 	static Position findBestPosition(Cell from, integer mpLeft, Consequences? consequences) {
 		Benchmark.start("MP.findBest")
 		Map<Cell, integer> reachableCells = MapPath.getCachedReachableCells(from, mpLeft, Fight.self.cellsToIgnore)
+		MapPosition._refreshPlants()
+		boolean corns = count(_cornCells) > 0 || count(_chilliCells) > 0 || (consequences != null && mapSize(consequences.pendingBulbs) > 0)
 
 		Position? bestPosition = null
+		real bestScore = 0.0
+		real bestBonus = 0.0
 		for (Cell cell : integer mp in reachableCells) {
 			if (mp > mpLeft) continue  // Skip cells exceeding MP budget (cache may return superset)
 			Position pos = MapPosition.evaluatePosition(cell, consequences)
-			if (bestPosition == null || pos.score > bestPosition.score) {
+			real bonus = corns ? MapPosition._plantWakeBonus(from, cell, consequences) : 0.0
+			if (bestPosition == null || pos.score + bonus > bestScore) {
 				bestPosition = pos
+				bestScore = pos.score + bonus
+				bestBonus = bonus
 			}
 		}
 
 		if (bestPosition == null) {
 			bestPosition = MapPosition.evaluatePosition(from, consequences)
+		} else if (bestBonus > 0) {
+			// Cached positions are shared: credit the wake on a copy
+			Position woke = Position(bestPosition!)
+			woke.score = bestScore
+			bestPosition = woke
 		}
 
 		Benchmark.stop("MP.findBest")
