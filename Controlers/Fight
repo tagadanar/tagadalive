@@ -107,6 +107,7 @@ class Fight {
 			entity.psnlife = entity.life - entity.psnTurn
 		}
 		Fight.indexEffects()
+		Fight.projectSummonerBuffs()
 
 		// Compute Liberation, Antidote, Inversion, movement chips, and summon availability
 		liberationReady = false
@@ -270,6 +271,7 @@ class Fight {
 			}
 		}
 		Fight.indexEffects()
+		Fight.projectSummonerBuffs()
 
 		// Ready-flags were computed from the summoner's items during its turn;
 		// bulbs carry no antidote, and a stale true here disables COVID spread
@@ -314,6 +316,53 @@ class Fight {
 				if (summoner == null || summoner! < 0) continue
 				if (summonsOf[summoner!] == null) summonsOf[summoner!] = []
 				push(summonsOf[summoner!]!, entity)
+			}
+		}
+	}
+
+	/*
+	 * An enemy summoner playing between us and its bulbs buffs one of them before it acts
+	 * (whip +TP, acceleration +MP, ferocity +STR: fight 54888862, accelerated rocky bulbs hit
+	 * us from 11 cells, the strength buff tripling their hits). loadEffects already sees each
+	 * entity as on its next turn; this adds the buffs the summoner can still cast, each to its
+	 * bulb nearest to self. A buff of the same item still active is replaced, not stacked: skip.
+	 * Needs indexEffects (summonsOf). O(summoners x items x bulbs), getCooldown only on buff chips.
+	 */
+	static void projectSummonerBuffs() {
+		for (integer sid : Array<Entity> bulbs in summonsOf) {
+			Entity? summoner = _aliveEnemies[sid]
+			if (summoner == null) continue
+			integer sRank = rankOf(summoner!)
+			integer tpBudget = summoner!.tp
+			for (Item item in summoner!.items) {
+				if (item.cost > tpBudget) continue
+				integer stat = -1
+				integer gain = 0
+				for (ItemEffect ef in item.effects) {
+					if (!ef.targetType.onBulbs) continue
+					if (ef.type == EFFECT_BUFF_TP || ef.type == EFFECT_BUFF_MP || ef.type == EFFECT_BUFF_STRENGTH) {
+						gain = EffectCalc.scaledBuff(ef.avg, summoner!.snc, 1.0)
+					} else if (ef.type == EFFECT_RAW_BUFF_TP || ef.type == EFFECT_RAW_BUFF_MP || ef.type == EFFECT_RAW_BUFF_STRENGTH) {
+						gain = EffectCalc.rawBuff(ef.avg, 1.0)
+					} else continue
+					stat = ef.type
+					break
+				}
+				if (gain <= 0) continue
+				if (item.haveCD && getCooldown(item.id, sid)! > 1) continue
+				// Target: the summoner's moving bulb nearest to self that plays after it
+				Entity? best = null
+				integer bestDist = 1000
+				for (Entity b in bulbs) {
+					if (b.isRooted || rankOf(b) < sRank || b.items_effectOverTime[item] != null) continue
+					integer d = abs(b.cell.x - self.cell.x) + abs(b.cell.y - self.cell.y)
+					if (d < bestDist) { bestDist = d; best = b }
+				}
+				if (best == null) continue
+				tpBudget -= item.cost
+				if (stat == EFFECT_BUFF_TP || stat == EFFECT_RAW_BUFF_TP) best!.tp += gain
+				else if (stat == EFFECT_BUFF_MP || stat == EFFECT_RAW_BUFF_MP) best!.mp += gain
+				else best!.str += gain
 			}
 		}
 	}
