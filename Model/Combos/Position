@@ -18,6 +18,7 @@ class Position extends Danger {
 
 	// Movement info
 	integer pathDistance = 0      // path distance to primary target
+	Cell? via = null              // rim cell to walk through first: re-enters a corn zone (MapPosition._wakeVia)
 
 	/*
 	 * Basic constructor - creates Position from Danger calculation

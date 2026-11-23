@@ -767,6 +767,27 @@ class MapSummon {
 	}
 
 	/*
+	 * What one wake of allied `corn` is worth to a bulb waking it: the corn heals one ally in its
+	 * reach (sugar range = its zone), so the best capped heal on a hurt allied leek standing
+	 * there. Live cell and life (natives): the leeks have moved this round, summons play right
+	 * after their owner. O(allies).
+	 */
+	static real _cornValueForAllies(Entity corn, BulbProfile profile, Array<Item> chips) {
+		BulbStats stats = profile.computeStats(corn.level > 0 ? corn.level : Fight.self.level)
+		real best = 0.0
+		for (Entity a in Fight.getAlliesAlive()) {
+			if (a.isBulb) continue  // plants are summons too
+			integer? c = getCell(a.id)
+			if (c == null || getCellDistance(c!, corn.cell.id) > PLANT_ZONE) continue
+			integer need = a.totalLife - (getLife(a.id) ?? a.totalLife)
+			if (need <= 0) continue
+			real v = min(MapSummon._calcKnapsackHealForAlly(stats, chips, a), need) * Scoring.getDynamicCoef(a, Stats.HP, null)
+			if (v > best) best = v
+		}
+		return best
+	}
+
+	/*
 	 * What one wake of a chilli on `cell` is worth now (our walk into its zone): its TP buys
 	 * one knapsack, so the best enemy in its zone, not the sum (each enemy that walks in is a
 	 * wake of its own - that sum is _evaluateChilli's). 0 with no enemy in the zone.

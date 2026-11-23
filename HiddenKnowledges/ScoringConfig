@@ -79,6 +79,7 @@ class ScoringConfig {
 	static real W_GRAVITY_CENTER = 1.0
 	static real W_GRAVITY_ALLY_BARYCENTRE = 1.0
 	static real W_GRAVITY_CHEST = 1.0
+	static real W_GRAVITY_CORN = 1.0
 
 	static integer PUNY_LOCK_MIN_COUNT = 1
 	static real W_PUNY_LOCK_CELL = 1.0

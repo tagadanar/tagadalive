@@ -182,6 +182,8 @@ class Combo {
 
 		// étape 2: je vais me planquer
 		if(this.finalPosition){
+			// Out of a plant zone and back in: the step back wakes it
+			if (this.finalPosition.via != null) moveTowardCell(this.finalPosition.via!.id)
 			moveTowardCell(this.finalPosition.cell.id)
 			if(Fight.self.cell.id != getCell()){
 				Benchmark.logMove(Fight.self.cell.id, getCell()!)
