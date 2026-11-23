@@ -5,6 +5,7 @@ if(getTurn()==1){
 	checkEffectTiming()  // before CellTests, which currently aborts the run
 	checkPotiMalef()
 	checkAmputation()
+	checkDense()
 	checkMap()
 	checkCells()
 	checkFight()

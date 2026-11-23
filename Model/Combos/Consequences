@@ -76,6 +76,8 @@ class Consequences {
 	Set<Entity> _unhealable = <>
 	// Enemies this chain AMPUTATED (no weapon on their next turn) - COW, clone on first write
 	Set<Entity> _amputated = <>
+	// Enemies this chain made DENSE (no jump/teleport on their next turn) - COW, clone on first write
+	Set<Entity> _dense = <>
 	// Targets whose poison only kills at their SECOND tick: scored, NOT dead - COW
 	Set<Entity> _pendingKill = <>
 
@@ -203,6 +205,9 @@ class Consequences {
 		this._amputated = (consequences._shared != null)
 			? consequences._shared!.amputated
 			: consequences._amputated
+		this._dense = (consequences._shared != null)
+			? consequences._shared!.dense
+			: consequences._dense
 
 		// Propagate position swap data (reference - clone on write)
 		this._newObstacles = consequences._newObstacles
@@ -938,6 +943,24 @@ class Consequences {
 		if (entity.isAmputated) return true
 		if (_shared != null) return _shared.isAmputated(entity)
 		return setContains(this._amputated, entity)
+	}
+
+	/*
+	 * Mark an enemy as DENSE by this chain (COW): its jump/teleport reach leaves the danger.
+	 * Dense at turn start is already out of its reach maps (Entity.isDenseOnTurn).
+	 */
+	void markDense(Entity entity) {
+		if (setContains(this._dense, entity)) return;
+		this._dense = clone(this._dense) as Set<Entity>
+		setPut(this._dense, entity)
+		this.isAlteringDanger = true
+		this.hashcode = 31 * this.hashcode + entity.id
+		this.hashcode = 31 * this.hashcode + STATE_DENSE
+	}
+
+	boolean isDense(Entity entity) {
+		if (_shared != null) return _shared.isDense(entity)
+		return setContains(this._dense, entity)
 	}
 
 	/*

@@ -128,7 +128,7 @@ class MapHop {
 			if (item.id == CHIP_INVERSION || item.id == CHIP_REPOTTING) {
 				Map<integer, Entity> pool = item.id == CHIP_INVERSION ? Fight.getAllAlive() : Fight.getAlliesBulbsAlive()
 				for (integer id : Entity e in pool) {
-					if (id == getEntity() || e.isStatic) continue
+					if (id == getEntity() || e.isStatic || e.isDense) continue
 					if (item.id == CHIP_REPOTTING && MapHop._repottingKills(item, e)) continue
 					Map<Cell, boolean> from = [:]
 					for (Cell c in Targets.getCellsToUseItemOnCell(item, e.cell, [getEntity()])) from[c] = true

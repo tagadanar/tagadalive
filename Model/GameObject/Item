@@ -25,6 +25,7 @@ class Item {
 	boolean isSummon = false
 	boolean isTactical = false
 	boolean movesTargets = false // Displaces its targets (EFFECT_REPEL): later actions go stale
+	boolean isTeleportOrSwap = false // EFFECT_TELEPORT / EFFECT_INVERT: refused while the caster is Dense
 	boolean isOffensive = false  // Can deal damage/debuff to enemies (O(1) check)
 	boolean isDamage = false     // Has EFFECT_DAMAGE or EFFECT_LIFE_DAMAGE
 	boolean hasAllyKill = false  // Has EFFECT_KILL targeting own summons (burning)
@@ -225,6 +226,7 @@ class Item {
 		CHIP_CAPSAICIN: 42,
 		CHIP_SUGAR: 42,
 		CHIP_POPCORN: 42,
+		CHIP_NEUTRONIUM: 42,         // Dense on everyone in its circle 3, us included: after our own teleports/swaps (39)
 
 	]
 			
@@ -279,6 +281,10 @@ class Item {
 		for (ItemEffect e in this.effects) {
 			if (e.type == EFFECT_SUMMON || e.type == EFFECT_RESURRECT) {
 				this.isSummon = true
+			}
+			// Dense blocks these at cast time (generator Attack.teleports)
+			if (e.type == EFFECT_INVERT || e.type == EFFECT_TELEPORT) {
+				this.isTeleportOrSwap = true
 			}
 			if (e.type == EFFECT_INVERT ||
 				e.type == EFFECT_TELEPORT ||

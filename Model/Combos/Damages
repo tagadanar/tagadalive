@@ -143,6 +143,8 @@ class Damages {
 				// Amputated by this combo: no weapon on its turn, its TP goes to its chips
 				// (amputated at turn start: its weapons already left offensiveItems)
 				boolean amputated = consequences && consequences.isAmputated(e)
+				// Dense by this combo: no jump or teleport on its turn, only its walk reach hits
+				boolean dense = consequences && consequences.isDense(e)
 
 				for (Item item in e.offensiveItems) {
 					if (amputated && item.isWeap) continue
@@ -156,6 +158,9 @@ class Damages {
 					boolean needsJump = false
 					Map<Cell, integer>? mpMap = MapDanger._map_entity_item_mp[e]![item]
 					Map<Cell, integer>? jumpMap = MapDanger._map_entity_item_jump[e]![item]
+					// Dense: a direct hit only its jump/teleport reached is gone (AoE kept as is:
+					// the splash may come from a walked cell)
+					if (dense && mpMap![cell] == null && !item.isAOE) continue
 					if (mpMap![cell] == null && jumpMap != null && jumpMap[cell] != null) {
 						needsJump = true
 					}

@@ -425,6 +425,15 @@ EffectCache.registerHandlers([
 			if (!entityTarget.isFriend) snap.markAmputated(entityTarget)
 			return;
 		}
+		if (effect.min == STATE_DENSE) {
+			// Neutronium (mask 31, circle 3, us included - cast last, priority 42): the enemy
+			// loses jump/teleport/swaps on its next turn. Only worth marking when its danger
+			// counts a jump or teleport reach; allies hit lose theirs too (not modelled).
+			if (entityTarget.isFriend || !entityTarget.canBeDenseDenied()) return;
+			snap.markDense(entityTarget)
+			snap.effectScore += EffectHandlers.denseGain(entityTarget)
+			return;
+		}
 		if (effect.min != STATE_STERILE) return;
 		if (entityTarget.isFriend) return;          // saber mask is 31: allies can be hit
 		if (entityTarget.isSterile) return;         // never stacks, refresh buys ~nothing

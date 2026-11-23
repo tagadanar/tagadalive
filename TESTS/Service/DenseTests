@@ -1,0 +1,50 @@
+// Tests for the Dense state (Neutronium, STATE_DENSE)
+
+// STATE_DENSE: useChip refuses teleport and swap chips (generator Attack.blockedByDensity)
+function testTeleportOrSwapFlag() {
+	assertEquals("DenseTests::jump", true, Item(CHIP_JUMP).isTeleportOrSwap)
+	assertEquals("DenseTests::teleportation", true, Item(CHIP_TELEPORTATION).isTeleportOrSwap)
+	assertEquals("DenseTests::inversion", true, Item(CHIP_INVERSION).isTeleportOrSwap)
+	assertEquals("DenseTests::repotting", true, Item(CHIP_REPOTTING).isTeleportOrSwap)
+	assertEquals("DenseTests::grappleWalksFree", false, Item(CHIP_GRAPPLE).isTeleportOrSwap)
+	assertEquals("DenseTests::neutroniumLast", true, Item(CHIP_NEUTRONIUM).priority > Item(CHIP_JUMP).priority)
+}
+
+function testChainMarksDense() {
+	if (count(Fight.self.items) == 0) return;
+	for (Entity e in Fight.getEnemiesAlive()) {
+		Consequences c = Consequences()
+		integer hashBefore = c.hashcode
+		c.markDense(e)
+		assertEquals("DenseTests::markAltersDanger", true, c.isAlteringDanger)
+		assertEquals("DenseTests::markChangesHash", true, c.hashcode != hashBefore)
+		assertEquals("DenseTests::isDense", true, c.isDense(e))
+		Action next = Action(Fight.self.items[0], Fight.self.cell, Fight.self.cell, c, true)
+		assertEquals("DenseTests::chainKeepsDense", true, next.consequences.isDense(e))
+		return;
+	}
+}
+
+// An enemy made Dense by the combo threatens no more than before, summed where it can jump
+function testDangerDropsJumpReach() {
+	for (Entity e in Fight.getEnemiesAlive()) {
+		if (!e.canBeDenseDenied()) continue
+		Consequences c = Consequences()
+		c.markDense(e)
+		real intact = 0.0
+		real cut = 0.0
+		for (Cell cell : integer mp in e.reachableCellsJump) {
+			intact += Damages.computeDanger(cell, null).dmg
+			cut += Damages.computeDanger(cell, c).dmg
+		}
+		debug("DenseTests: danger over its jump reach " + round(intact) + " -> " + round(cut) + " (" + e.name + ")")
+		assertEquals("DenseTests::dangerNotHigher", true, cut <= intact)
+		return;
+	}
+}
+
+function checkDense() {
+	testTeleportOrSwapFlag()
+	testChainMarksDense()
+	testDangerDropsJumpReach()
+}

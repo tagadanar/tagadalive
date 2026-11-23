@@ -236,6 +236,8 @@ class MapTactical {
 			if (entityId == Fight.self.id) continue
 			// Skip static entities (turrets) - can't swap positions
 			if (entity.isStatic) continue
+			// Dense (Neutronium): the swap is refused
+			if (entity.isDense) continue
 			// Skip Fennel puzzle entities
 			if (BossFennel.shouldNotTarget(entity) || BossPotiMalef.holdsBlockCell(entity)) continue
 
@@ -317,6 +319,8 @@ class MapTactical {
 			if (entityId == Fight.self.id) continue
 			// Swapping the bulb on the resurrection cell would unblock it
 			if (BossPotiMalef.holdsBlockCell(entity)) continue
+			// Dense (Neutronium): the swap is refused
+			if (entity.isDense) continue
 
 			// Find best cast position (reuses helper from inversion)
 			Array<any>? castResult = _findBestCastCell(repItem, entity.cell, reachable, selfCell)

@@ -495,6 +495,32 @@ class EffectHandlers {
 		return denied * (-Scoring.getDynamicCoef(target, Stats.HP, null))
 	}
 
+	static Map<integer, real> _denseGain = [:]
+	static integer _denseGainTurn = -1
+
+	/*
+	 * Value of making an enemy DENSE (CHIP_NEUTRONIUM): the danger its lost jump/teleport
+	 * reach takes off our turn-start cell. The final position re-reads the altered danger,
+	 * but a danger-only action must score > 0 to enter the pool (MapAction) and the combo
+	 * (Combo.add), so it gets this credit too. Measured on the turn-start danger, once per
+	 * turn and (caster, target): 2 computeDanger per enemy instead of one per chain.
+	 */
+	static real denseGain(Entity target) {
+		if (_denseGainTurn != getTurn()) {
+			_denseGain = [:]
+			_denseGainTurn = getTurn()
+		}
+		integer key = Fight.self.id * 100000 + target.id
+		real? cached = _denseGain[key]
+		if (cached != null) return cached!
+		Consequences alone = Consequences()
+		alone.markDense(target)
+		real gain = MapDanger.getCellDanger(Fight.self.cell, alone).score - MapDanger.getCellDanger(Fight.self.cell).score
+		if (gain < 0) gain = 0.0
+		_denseGain[key] = gain
+		return gain
+	}
+
 	// ════════════════════════════════════════════════════════════════════════
 	// SHIELD EFFECTS
 	// ════════════════════════════════════════════════════════════════════════

@@ -75,6 +75,8 @@ class Entity {
 	boolean isSterile = false    // ADD_STATE value STATE_STERILE (12) - cannot summon
 	boolean isAmputated = false  // ADD_STATE value STATE_AMPUTATED (13) on its next turn (self: this turn) -
 	                             // no weapon until the caster's next turn start; weapons dropped from items
+	boolean isDense = false      // ADD_STATE value STATE_DENSE (6) now - cannot be swapped (inversion, repotting)
+	boolean isDenseOnTurn = false // ... and still on its next turn (self: this turn) - no teleport/jump/swap chips
 	boolean isUnhealable = false // ADD_STATE value STATE_UNHEALABLE (2) - gains no HP from heals,
 	                             // raw heals, steal life, vampirism or vitality (max life still grows)
 	boolean isCrystal = false    // Fennel King boss: crystal that must NOT be damaged
@@ -264,6 +266,8 @@ class Entity {
 		this.isInvincible = false
 		this.isSterile = false
 		this.isAmputated = false
+		this.isDense = false
+		this.isDenseOnTurn = false
 		this.isUnhealable = false
 		this.hasCovid = false
 		this.antidoteCD = 5
@@ -331,6 +335,11 @@ class Entity {
 				else if(effect.value == STATE_ROOTED) this.isRooted = true
 				else if(effect.value == 11) this.isStatic = true // no STATE_STATIC constant in leekwars api
 				else if(effect.value == STATE_AMPUTATED && this._amputatedNextTurn(effect)) this.isAmputated = true
+				else if(effect.value == STATE_DENSE) {
+					this.isDense = true
+					// Same expiry rule as amputation: 1 turn, gone at the caster's next turn start
+					if (this._amputatedNextTurn(effect)) this.isDenseOnTurn = true
+				}
 				continue
 			}
 			push(effects, effect)
@@ -397,6 +406,27 @@ class Entity {
 			}
 			this.items = kept
 		}
+		// Dense (Neutronium): useChip refuses teleport and swap chips (Attack.blockedByDensity),
+		// so they leave the items and the jump/teleport reach of the danger maps
+		if (this.isDenseOnTurn) {
+			Array<Item> kept = []
+			for (Item item in this.items) {
+				if (!item.isTeleportOrSwap) push(kept, item)
+			}
+			this.items = kept
+			this.jumpCD = 4
+			this.jumpItem = null
+			this.teleportCD = 11
+			this.teleportItem = null
+		}
+	}
+
+	/*
+	 * True when Dense would take something from this entity's danger: a jump or teleport
+	 * that MapDanger counts (cd <= 1), not already gone to a turn-start Dense.
+	 */
+	boolean canBeDenseDenied() {
+		return (this.jumpCD <= 1 && this.jumpItem != null) || (this.teleportCD <= 1 && this.teleportItem != null)
 	}
 
 	/*

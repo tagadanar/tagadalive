@@ -16,6 +16,7 @@ class EffectSnapshot {
 	Set<Entity> targets
 	Set<Entity> unhealable   // Targets this snapshot makes UNHEALABLE (hemorrhage)
 	Set<Entity> amputated    // Enemies this snapshot AMPUTATES (no weapon on their next turn)
+	Set<Entity> dense        // Enemies this snapshot makes DENSE (no jump/teleport on their next turn)
 	Set<Entity> pendingKill  // Targets whose poison only kills at their SECOND tick
 
 	// Precomputed metadata
@@ -47,6 +48,7 @@ class EffectSnapshot {
 		this.targets = <>
 		this.unhealable = <>
 		this.amputated = <>
+		this.dense = <>
 		this.pendingKill = <>
 		this.effectScore = 0.0
 		this.opportunityCost = 0.0
@@ -266,6 +268,21 @@ class EffectSnapshot {
 
 	boolean isAmputated(Entity entity) {
 		return entity.isAmputated || setContains(this.amputated, entity)
+	}
+
+	/*
+	 * Mark an enemy as DENSE by this snapshot: its jump/teleport reach leaves the danger.
+	 */
+	void markDense(Entity entity) {
+		if (setContains(this.dense, entity)) return;
+		setPut(this.dense, entity)
+		this.isAlteringDanger = true
+		this.hashcode = 31 * this.hashcode + entity.id
+		this.hashcode = 31 * this.hashcode + STATE_DENSE
+	}
+
+	boolean isDense(Entity entity) {
+		return setContains(this.dense, entity)
 	}
 
 	/*
