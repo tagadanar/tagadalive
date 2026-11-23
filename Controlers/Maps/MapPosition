@@ -539,12 +539,12 @@ class MapPosition {
 		return bonus
 	}
 
-	// Allied plants (corn, chilli) the playing entity can still wake this turn by walking into
-	// their zone (State.awakePlant: one wake per plant and per entity's turn, tested on every
-	// step, so stepping out and back in counts). _plantValue[i] is one wake of plant i: a chilli
-	// hits the best enemy in its zone, a corn heals the hurt allied leek it reaches. A leek's own
-	// corn heal is re-capped per combo by its simulated missing life (_plantHealsUs, _cornHeal).
-	// Per turn and entity.
+	// Plants of both teams (corn, chilli) the playing entity can still wake this turn by walking
+	// into their zone (State.awakePlant: one wake per plant and per entity's turn, tested on every
+	// step, so stepping out and back in counts). _plantValue[i] is one wake of plant i, signed:
+	// our chilli hits the best enemy in its zone, theirs hits us; a corn heals the hurt leek of
+	// its team it reaches. A leek's own corn heal is re-capped per combo by its simulated missing
+	// life (_plantHealsUs, _cornHeal). Per turn and entity.
 	static Array<Cell> _plantCells = []
 	static Array<real> _plantValue = []
 	static Array<boolean> _plantHealsUs = []
@@ -570,37 +570,38 @@ class MapPosition {
 			if (chip != null) push(chips, chip)
 		}
 		if (!bulb && profile != null) _cornHeal = MapSummon._calcKnapsackHealForAlly(profile!.computeStats(Fight.self.level), chips, Fight.self)
-		for (Entity ally in Fight.getAlliesAlive()) {
-			if (!ally.isPlant) continue
-			if (ally.extendedType != PLANT_CORN && ally.extendedType != PLANT_CHILLI_PEPPER) continue
-			Array<integer>? woke = getPlantTriggers(ally.id)
+		for (Entity plant in Fight.getAllAlive()) {
+			if (!plant.isPlant) continue
+			if (plant.extendedType != PLANT_CORN && plant.extendedType != PLANT_CHILLI_PEPPER) continue
+			Array<integer>? woke = getPlantTriggers(plant.id)
 			if (woke != null && inArray(woke!, Fight.self.id)) continue
 			real v = 0.0
 			boolean us = false
-			if (ally.extendedType == PLANT_CHILLI_PEPPER) {
-				v = MapSummon.chilliWakeValue(ally.cell)
+			if (plant.extendedType == PLANT_CHILLI_PEPPER) {
+				v = plant.isFriend ? MapSummon.chilliWakeValue(plant.cell) : MapSummon.chilliHitOnSelf(plant)
 			} else if (profile == null) {
 				continue
-			} else if (bulb) {
-				v = MapSummon._cornValueForAllies(ally, profile!, chips)
+			} else if (bulb || !plant.isFriend) {
+				v = MapSummon.cornWakeValue(plant, profile!, chips)
 			} else {
 				// Turn-start estimate, to rank out-and-back candidates; _plantWakeBonus re-caps it
 				us = true
 				real need = Fight.self.totalLife - Fight.self.life + max(0, Fight.self.psnTurn)
 				v = min(_cornHeal, need) * Scoring.getDynamicCoef(Fight.self, Stats.HP, null)
 			}
-			if (v <= 0 && !us) continue
-			push(_plantCells, ally.cell)
+			if (v == 0 && !us) continue
+			push(_plantCells, plant.cell)
 			push(_plantValue, v)
 			push(_plantHealsUs, us)
 		}
 	}
 
 	/*
-	 * What the allied plants (on the board, or planted by this combo) woken by ending the move
-	 * on `cell` give. Walking in from outside a zone wakes it; starting inside, the best one
-	 * plant can be woken by stepping out to its rim and back (_backPlant, the move goes through
-	 * _wakeVia). Our own corn heal is capped by our simulated missing life.
+	 * What the plants (on the board, or ours planted by this combo) woken by ending the move on
+	 * `cell` give; negative for an enemy plant. Walking in from outside a zone wakes it; starting
+	 * inside, the best one of ours can be woken by stepping out to its rim and back (_backPlant,
+	 * the move goes through _wakeVia). Our own corn heal is capped by our simulated missing life.
+	 * Only the end cell is checked: a path crossing a zone without stopping is not counted.
 	 * O(plants); 0 without a plant to wake.
 	 */
 	static real _plantWakeBonus(Cell from, Cell cell, integer mpLeft, Consequences? csq) {
@@ -617,7 +618,7 @@ class MapPosition {
 			if (dFrom > zone) {
 				if (_plantHealsUs[i]) heals++
 				else value += _plantValue[i]
-			} else if (2 * (zone + 1) - dFrom - dCell <= mpLeft && (back < 0 || _plantValue[i] > _plantValue[back])) {
+			} else if ((_plantHealsUs[i] || _plantValue[i] > 0) && 2 * (zone + 1) - dFrom - dCell <= mpLeft && (back < 0 || _plantValue[i] > _plantValue[back])) {
 				back = i  // lower bound of the walk out to the rim (zone + 1) and back in to `cell`
 			}
 		}
@@ -658,7 +659,7 @@ class MapPosition {
 	}
 
 	/*
-	 * Credit a plant wake on a copy of the chosen (cached, shared) position, with the rim cell
+	 * Credit plant wakes on a copy of the chosen (cached, shared) position, with the rim cell
 	 * to walk through when the wake steps out of a zone and back in.
 	 */
 	static Position _creditWake(Position pos, real score, Cell? backPlant, Map<Cell, integer> reach, integer mpLeft) {
@@ -690,13 +691,13 @@ class MapPosition {
 				bestPosition = pos
 				bestScore = pos.score + bonus
 				bestBonus = bonus
-				bestBack = bonus > 0 ? _backPlant : null
+				bestBack = _backPlant
 			}
 		}
 
 		if (bestPosition == null) {
 			bestPosition = MapPosition.evaluatePosition(from, consequences)
-		} else if (bestBonus > 0) {
+		} else if (bestBonus != 0) {
 			bestPosition = MapPosition._creditWake(bestPosition!, bestScore, bestBack, reachableCells, mpLeft)
 		}
 
@@ -715,7 +716,7 @@ class MapPosition {
 		Position best = MapPosition.evaluatePosition(from, consequences)
 		real bestBonus = plants ? MapPosition._plantWakeBonus(from, from, mpLeft, consequences) : 0.0
 		real bestScore = best.score + bestBonus
-		Cell? bestBack = bestBonus > 0 ? _backPlant : null
+		Cell? bestBack = _backPlant
 		Map<Cell, integer> reachableCells = MapPath.getCachedReachableCells(from, mpLeft, Fight.self.cellsToIgnore)
 		for (Cell cell : integer mp in reachableCells) {
 			if (mp > mpLeft || cell == from) continue
@@ -726,10 +727,10 @@ class MapPosition {
 				best = pos
 				bestScore = pos.score + bonus
 				bestBonus = bonus
-				bestBack = bonus > 0 ? _backPlant : null
+				bestBack = _backPlant
 			}
 		}
-		if (bestBonus > 0) best = MapPosition._creditWake(best, bestScore, bestBack, reachableCells, mpLeft)
+		if (bestBonus != 0) best = MapPosition._creditWake(best, bestScore, bestBack, reachableCells, mpLeft)
 		Benchmark.stop("MP.findBest")
 		return best
 	}
