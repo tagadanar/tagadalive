@@ -245,6 +245,8 @@ not heal/regeneration/vampirism chips or allied healers. A healer survives and w
 - **MapDanger early exits under-count danger** — when Phase 4 exits early, ally danger (and thus `canDie`) is underestimated in exactly the crowded fights where it matters most (boss). Flagged 2026-08-31. See D4.
 - **shieldStatus diminishing returns** — within-turn shield stacking is not discounted; first and fifth shield chip score alike. See D3.
 - **Reachability-blind ranking** — MapAction Phase-1 tuples rank on raw snapshot score, ignoring whether the cast cell is reachable this turn. See D5.
+- **Danger ignores enemy summons not yet on the board** (2026-11-23, fight 54888862 T6/T17: 415 and 530 HP) — a summoner playing between us and its next turn can drop a bulb, buff it (whip/ferocity) and it hits the same round. Idea: a phantom buffed bulb next to each enemy whose summon chip is off cooldown. Summoner buffs on EXISTING bulbs are handled (`Fight.projectSummonerBuffs`, 3539e0a).
+- **Our own fresh summon blocks our LOS** (2026-11-23, fight 54888862 T19) — combo `rocky_bulb@377 → toxin/soporific from 376` failed with `LOS=false`; the explorer validated the later casts without the new bulb as an obstacle, the turn fell back to BulbGreedy and ended exposed.
 - `EFFECT_TELEPORT` — unscored (empty handler)
 - `EFFECT_ADD_STATE` — only `STATE_STERILE` scored; UNHEALABLE (hemorrhage) now live, see v3.00 section; map other states to value (stunned ≈ enemy avg turn damage)
 - Push/attract target-position tracking after displacement still missing (see `applyRepel`'s `_movedTargetCells` for the pattern); repel crit distance (5) unmodelled
