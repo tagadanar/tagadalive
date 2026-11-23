@@ -561,7 +561,8 @@ class MapPosition {
 	/*
 	 * What the allied plants (on the board, or planted by this combo) woken by ending the move
 	 * on `cell` give: we start outside a zone and stop inside it. A corn heals us (capped by
-	 * our missing HP), a chilli hits the enemies in its zone (MapSummon.chilliWakeValue).
+	 * our missing HP), a chilli hits the best enemy in its zone (MapSummon.chilliWakeValue,
+	 * 0 when its zone holds no enemy).
 	 * O(plants); 0 without a plant to wake.
 	 */
 	static real _plantWakeBonus(Cell from, Cell cell, Consequences? csq) {

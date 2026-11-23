@@ -767,18 +767,20 @@ class MapSummon {
 	}
 
 	/*
-	 * What waking a chilli on `cell` is worth now: one wake on every enemy in its zone.
+	 * What one wake of a chilli on `cell` is worth now (our walk into its zone): its TP buys
+	 * one knapsack, so the best enemy in its zone, not the sum (each enemy that walks in is a
+	 * wake of its own - that sum is _evaluateChilli's). 0 with no enemy in the zone.
 	 */
 	static real chilliWakeValue(Cell cell) {
 		Map<Entity, real> values = MapSummon.chilliEnemyValues()
 		real? cached = _chilliCellValue[cell]
 		if (cached != null) return cached!
-		real total = 0.0
+		real best = 0.0
 		for (Entity e : real v in values) {
-			if (getCellDistance(cell.id, e.cell.id) <= PLANT_ZONE) total += v
+			if (v > best && getCellDistance(cell.id, e.cell.id) <= PLANT_ZONE) best = v
 		}
-		_chilliCellValue[cell] = total
-		return total
+		_chilliCellValue[cell] = best
+		return best
 	}
 
 	/*
