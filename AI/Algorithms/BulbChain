@@ -64,6 +64,7 @@ class BulbChain {
 	static integer MAX_DEPTH = 3
 	static integer MAX_EXACT = 8
 	static integer OPS_CAP = 1000000
+	static integer _cap = 0          // this turn's cap: OPS_CAP or less when the budget is short
 	static Array<Array<integer>> DIRS = [[1, 0], [-1, 0], [0, 1], [0, -1]]
 
 	// The chain's victim this turn: BulbGreedy's loop must not displace it again
@@ -119,6 +120,13 @@ class BulbChain {
 		}
 		if (BulbChain._glove == null && BulbChain._grapple == null && BulbChain._inv == null) return false
 		if (getTP() < 3) return false
+		// Ops: the chain spends only what is left after the rest of this bulb turn (BulbGreedy, measured
+		// last turn) and the siblings' reserves. Generator builds before 2026-09-15 (BulbAI.runIA) run a
+		// bulb on its OWNER's counter, so the turn may start with little budget left.
+		integer after = max(600000, ExplorerConfig.lastBulbOps[Fight.self.id] ?? 0)
+		BulbChain._cap = min(BulbChain.OPS_CAP, BulbGreedy.budgetLeft() - after)
+		if (BulbChain._cap < 200000) return false
+		BulbChain._t0 = getOperations()
 		BulbChain._uses = [:]
 
 		// The chain's point queries must not starve BulbGreedy's own (its displacement scores switch to
@@ -130,10 +138,15 @@ class BulbChain {
 		return acted
 	}
 
+	static boolean _over() {
+		return getOperations() - BulbChain._t0 > BulbChain._cap
+	}
+
 	static boolean _run() {
 		// Gate: an enemy leek the allies before it can kill, but not where it stands
 		Array<Entity> victims = []
 		for (integer id : Entity e in Fight.getEnemiesAlive()) {
+			if (BulbChain._over()) return false
 			if (e.isBulb || e.isInvincible || e.isStatic || BossFennel.shouldNotTarget(e)) continue
 			if (!MapTactical.isKillVictim(e)) continue
 			if (MapTactical.killsAt(e.cell, e, null)) continue
@@ -141,7 +154,6 @@ class BulbChain {
 		}
 		if (count(victims) == 0) return false
 
-		BulbChain._t0 = getOperations()
 		BulbChain._acted = false
 		boolean moved = false
 		for (Entity victim in victims) {
@@ -149,7 +161,7 @@ class BulbChain {
 			if (plan == null) continue
 			integer played = BulbChain._play(victim, plan!)
 			if (played > 0) moved = true
-			if (!BulbChain._complete && played > 0 && getTP()! >= 3) {
+			if (!BulbChain._complete && played > 0 && getTP()! >= 3 && !BulbChain._over()) {
 				// Deviation after a displacement: one re-plan from the live board
 				Array<ChainStep>? plan2 = BulbChain._search(victim)
 				if (plan2 != null) BulbChain._play(victim, plan2!)
@@ -269,7 +281,7 @@ class BulbChain {
 		for (integer depth = 1; depth <= BulbChain.MAX_DEPTH; depth++) {
 			BulbChain._children = [:]
 			for (ChainNode n in layer) {
-				if (getOperations() - BulbChain._t0 > BulbChain.OPS_CAP || BulbGreedy.budgetLeft() < 400000) break
+				if (BulbChain._over()) break
 				BulbChain._expand(n)
 			}
 			// Exact kill checks on K' landings, strongest bound first, a few per depth
@@ -285,7 +297,7 @@ class BulbChain {
 			}) as Array<ChainNode>
 			integer exactHere = 0
 			for (ChainNode c in inK) {
-				if (exact >= BulbChain.MAX_EXACT || exactHere >= BulbChain.EXACT_PER_DEPTH || MapDamage.pointBudgetSpent()) break
+				if (exact >= BulbChain.MAX_EXACT || exactHere >= BulbChain.EXACT_PER_DEPTH || MapDamage.pointBudgetSpent() || BulbChain._over()) break
 				exactHere++
 				tested[c.vCell] = true
 				exact++
