@@ -442,6 +442,26 @@ class ComboBuilder {
 		integer swapCost = swapItem.cost
 		integer mpToCast = candidate.mpCost
 
+		// Cast cell only reachable with a jump (MapTactical._addVictimInversions): route it and charge
+		// the jump's TP; the jump is inserted right before the swap (_buildSwapComboForSequence)
+		Array<Cell>? jumpRoute = null
+		if (castCell.id != startCell.id && Fight.self.extendedReachableCells[castCell] == null) {
+			Item? jump = Fight.self.jumpItem
+			if (jump == null || Fight.self.jumpCD > 0) return null
+			jumpRoute = ComboBuilder._findJumpRoute(castCell, Fight.self.reachableCells, Fight.self.mp, Fight.self.cellsToIgnore)
+			if (jumpRoute == null) return null
+			swapCost += jump!.cost
+		}
+
+		// Swap onto a kill victim's cell = standing in its camp: teleport out right after the swap
+		// when that lands on a safer cell, and play the follow-up from there (Pilow's line)
+		Cell? escape = null
+		if (useScoreBonus && !candidate.target.isFriend && MapTactical.isKillVictim(candidate.target)) {
+			escape = ComboBuilder._escapeCell(newSelfCell, castCell, ctx.initialTP - swapCost)
+			if (escape != null) swapCost += Fight.self.teleportItem!.cost
+		}
+		Cell origin = escape ?? newSelfCell  // where the post-swap actions start
+
 		// Check basic feasibility
 		if (ctx.initialTP < swapCost) return null
 
@@ -449,7 +469,7 @@ class ComboBuilder {
 		// PHASE 1: Calculate MP buffs and resources
 		// ═══════════════════════════════════════════════════════════════════════════
 
-		Array<Action>? mpBuffResult = ComboBuilder._getMPBuffs(mpToCast, ctx.initialMP, ctx.maxMPBuff, ctx.initialTP - swapCost)
+		Array<Action>? mpBuffResult = jumpRoute != null ? [] : ComboBuilder._getMPBuffs(mpToCast, ctx.initialMP, ctx.maxMPBuff, ctx.initialTP - swapCost)
 		if (mpBuffResult == null) return null
 		Array<Action> mpBuffActions = mpBuffResult
 		integer mpBuffTPCost = ComboBuilder._sumBuffTPCost(mpBuffActions)
@@ -467,7 +487,7 @@ class ComboBuilder {
 
 		Array<Action> postPool = MapTactical.getPostSwapPool(
 			candidate.target,
-			candidate.selfNewCell,
+			origin,
 			candidate.targetNewCell,
 			candidate.item,
 			postMP,
@@ -477,7 +497,7 @@ class ComboBuilder {
 		// Group actions by cell, find valid movement sequences
 		Map<Cell, Array<Action>> cellActions = [:]
 		Array<Array<Cell>> validSequences = ComboBuilder._findCellSequences(
-			postPool, newSelfCell, postMP, castCell, cellActions)
+			postPool, origin, postMP, castCell, cellActions)
 
 		// Build combo for each valid sequence, keep the best
 		Combo? bestCombo = null
@@ -486,7 +506,7 @@ class ComboBuilder {
 				ctx, candidate, selectedCells, cellActions,
 				mpBuffActions, totalAvailableTP,
 				startCell, castCell, newSelfCell,
-				swapItem, swapCost, mpToCast, useScoreBonus)
+				swapItem, swapCost, mpToCast, useScoreBonus, jumpRoute, escape)
 
 			if (combo != null) {
 				if (bestCombo == null || combo.getScore()! > bestCombo.getScore()!) {
@@ -515,7 +535,9 @@ class ComboBuilder {
 		Item swapItem,
 		integer swapCost,
 		integer mpToCast,
-		boolean useScoreBonus
+		boolean useScoreBonus,
+		Array<Cell>? jumpRoute,
+		Cell? escape
 	) {
 		// ═══════════════════════════════════════════════════════════════════════════
 		// PHASE 3: Pool actions from selected cells, single knapsack
@@ -546,7 +568,7 @@ class ComboBuilder {
 		// PHASE 4: Partition selected actions back to cells
 		// ═══════════════════════════════════════════════════════════════════════════
 
-		Map<Cell, Array<Action>> partitioned = ComboBuilder._partitionToCells(selectedPost, selectedCells, newSelfCell)
+		Map<Cell, Array<Action>> partitioned = ComboBuilder._partitionToCells(selectedPost, selectedCells, escape ?? newSelfCell)
 
 		// ═══════════════════════════════════════════════════════════════════════════
 		// PHASE 5: Build combo in sequence order
@@ -567,9 +589,25 @@ class ComboBuilder {
 			ComboBuilder._tryAddActionImpl(combo, a, usesThisTurn, 0, swapCost, Fight.self.cellsToIgnore)
 		}
 
-		// 2. Swap action
+		// 2. Swap action (after the jump when the cast cell needs one)
 		Consequences priorCsq = combo.getCurrentConsequences()
 		if (priorCsq.currentMP < mpToCast) return null
+		if (jumpRoute != null) {
+			// Same pattern as _buildWithAbilityAtCell: the jump does no position tracking itself
+			Cell launch = jumpRoute[0]
+			Cell dest = jumpRoute[1]
+			integer walkToLaunch = launch.id == Fight.self.cell.id ? 0 : (Fight.self.reachableCells[launch] ?? 999)
+			if (walkToLaunch > priorCsq.currentMP) return null
+			Action jumpAction = Action(Fight.self.jumpItem!, launch, dest)
+			Action actualizedJump = Action(jumpAction, priorCsq)
+			actualizedJump.consequences.currentCell = dest
+			actualizedJump.consequences.currentMP = priorCsq.currentMP - walkToLaunch
+			push(combo.actions, actualizedJump)
+			usesThisTurn[Fight.self.jumpItem!] = 1
+			priorCsq = combo.getCurrentConsequences()
+			integer? walkToCast = MapPath.getCachedReachableCells(dest, priorCsq.currentMP, Fight.self.cellsToIgnore)[castCell]
+			if (castCell.id != dest.id && walkToCast == null) return null
+		}
 
 		// Chain straight onto priorCsq. The old two-step built a standalone Action first,
 		// paying a full Consequences construct() (Targets.getTargets against the live board)
@@ -585,6 +623,17 @@ class ComboBuilder {
 
 		push(combo.actions, actualizedSwap)
 		usesThisTurn[swapItem] = 1
+
+		// 2b. Escape teleport (the teleport does no position tracking itself: set it, as for jumps)
+		if (escape != null) {
+			Consequences swapCsq = combo.getCurrentConsequences()
+			Action tpAction = Action(Fight.self.teleportItem!, newSelfCell, escape!)
+			Action actualizedTp = Action(tpAction, swapCsq)
+			actualizedTp.consequences.currentCell = escape!
+			actualizedTp.consequences.currentMP = swapCsq.currentMP
+			push(combo.actions, actualizedTp)
+			usesThisTurn[Fight.self.teleportItem!] = 1
+		}
 
 		// 3. Post-actions in sequence order
 		for (Cell cell in selectedCells) {
@@ -1320,6 +1369,33 @@ class ComboBuilder {
 	// ════════════════════════════════════════════════════════════
 	// JUMP COMBO METHODS
 	// ════════════════════════════════════════════════════════════
+
+	/*
+	 * Teleport destination after a swap onto `from` (a kill victim's cell): the best base position
+	 * among the cells of our movement envelope (maxExtendedReachableCells, already scored by the
+	 * SAFE phase, so cached) within the teleport's range of `from`, free (the victim now stands on
+	 * `victimCell`, our cast cell) and not a wall. Null when
+	 * teleport is not ready, TP is short, or no cell beats staying on `from`. Base danger: the
+	 * victim's own threat is still read from its old cell (known limit).
+	 */
+	static Cell? _escapeCell(Cell from, Cell victimCell, integer tpLeft) {
+		Item? tp = Fight.self.teleportItem
+		if (tp == null || Fight.self.teleportCD > 0 || tpLeft < tp!.cost) return null
+		real stay = MapPosition.evaluatePosition(from, null).score
+		Cell? best = null
+		real bestScore = stay
+		for (Cell c : integer d in Fight.self.maxExtendedReachableCells) {
+			integer dist = getCellDistance(from.id, c.id)
+			if (dist < tp!.minRange || dist > tp!.maxRange || c.isWall) continue
+			if (c.id == victimCell.id || (c.id != Fight.self.cell.id && Board.entityCells[c] != null)) continue
+			real sc = MapPosition.evaluatePosition(c, null).score
+			if (sc > bestScore) {
+				bestScore = sc
+				best = c
+			}
+		}
+		return best
+	}
 
 	/*
 	 * Find a jump route from walk-reachable cells to a target cell.

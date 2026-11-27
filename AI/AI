@@ -53,11 +53,32 @@ class AI {
 			Benchmark.setChosen(combo.getScore()!, count(combo.actions), "EXP:" + combo.describe())
 		}
 
+		AI.logAbductions(combo)
+
 		// Save expected danger at our final position so bulbs can check ally safety
 		if (combo.finalPosition != null)
 			BattleState.allyDanger[Fight.self] = combo.finalPosition.dmg + combo.finalPosition.psnDmg
 
 		return combo
+	}
+
+	/*
+	 * One "##ABD##" debug line per enemy displaced by the chosen combo (grapple/glove: lands on the
+	 * aimed cell; inversion: lands on our cast cell), for offline conversion counts (did the victim
+	 * die before its next turn). Fields: victim id, round, landing cell, predicted allied kill.
+	 */
+	static void logAbductions(Combo combo) {
+		for (Action a in combo.actions) {
+			if (!a.item.isTactical || a.item.isTeleportOrSwap && a.item.id != CHIP_INVERSION) continue
+			Entity? victim = null
+			if (a.overrideTargets != null) {
+				for (Entity e in a.overrideTargets!) { victim = e; break }
+			}
+			if (victim == null) victim = Board.entityCells[a.to]
+			if (victim == null || victim.isFriend) continue
+			Cell land = a.item.id == CHIP_INVERSION ? a.from : a.to
+			debug("##ABD##|v:" + victim.id + "|t:" + getTurn() + "|land:" + land.id + "|kill:" + (MapTactical.killsAt(land, victim, null) ? 1 : 0) + "|by:" + Fight.self.id)
+		}
 	}
 
 	/*

@@ -263,6 +263,13 @@ class MapDamage {
 				tmp = tmp * ratioDmg * (1 - (target.getCurrentRel(consequences) / 100)) - (target.getCurrentAbs(consequences))
 				dmg += tmp > 0 ? tmp : 0
 			}
+			else if (e.type == EFFECT_LIFE_DAMAGE && !e.modifCaster) {
+				// Life damage (e.g. punishment): source life x pct, then shields (as Damages.getDamage).
+				// Punishment's second effect (75%, modifier ON_CASTER) is the price the caster pays, not damage.
+				real tmp = allySource.getCurrentHP(consequences) * (e.avgmax / 100) * (1 + (allySource.pwr / 100))
+				tmp = tmp * ratioDmg * (1 - (target.getCurrentRel(consequences) / 100)) - (target.getCurrentAbs(consequences))
+				dmg += tmp > 0 ? tmp : 0
+			}
 			else if (e.type == EFFECT_POISON) {
 				integer effectiveDuration = min(e.duration == -1 ? Scoring.turnsLeft : e.duration, max(1, target.nextAntidote))
 				if (effectiveDuration <= 0) continue
@@ -272,6 +279,117 @@ class MapDamage {
 		}
 
 		return dmg
+	}
+
+	// Point queries (abduction scoring): memo per (enemy, cell), reset per entity turn, ops-capped
+	static Map<integer, real> _pointMemo = [:]
+	static integer _pointMemoKey = -1
+	static integer _pointOps = 0
+	static integer POINT_OPS_BUDGET = 300000
+
+	static void _pointMemoCheck() {
+		integer k = getTurn() * 1000 + Fight.self.id
+		if (k != MapDamage._pointMemoKey) {
+			MapDamage._pointMemo = [:]
+			MapDamage._pointMemoKey = k
+			MapDamage._pointOps = 0
+		}
+	}
+
+	// The turn's point-query budget is spent: callers then use the damage maps for BOTH cells of a move
+	static boolean pointBudgetSpent() {
+		MapDamage._pointMemoCheck()
+		return MapDamage._pointOps > MapDamage.POINT_OPS_BUDGET
+	}
+
+	/*
+	 * Allied damage on `enemy` standing on `cell` from the allies who play before it, as a POINT
+	 * query instead of the damage maps (which MapDanger's budget truncates to an ally's first item
+	 * and which only know walking reach). Each ally spends its own TP greedily over its ordered
+	 * offensive items; an item counts when one of its cast cells for `cell`
+	 * (MapDanger.getCachedTargetableCells, static LOS) is in the ally's walk reach, or in its jump
+	 * reach, which charges the jump's TP once (best of walk-only and with-jump). No entity blocks LOS.
+	 * Memoised per (enemy, cell) when `csq` is null. Cost: allies x items x cast cells scanned, an
+	 * item out of range by distance is skipped. The POINT_OPS_BUDGET gate is the caller's
+	 * (MapTactical._pointMode, checked once per move so both cells use the same estimator).
+	 */
+	static real getDamageBeforeEnemyAt(Cell cell, Entity enemy, Consequences? csq) {
+		MapDamage._pointMemoCheck()
+		integer key = enemy.id * 1000 + cell.id
+		if (csq == null) {
+			real? m = MapDamage._pointMemo[key]
+			if (m != null) return m
+		}
+		integer t0 = getOperations()
+		real total = 0.0
+		for (Entity ally in MapDamage._getAlliesBeforeEnemy(enemy)) {
+			if (ally == Fight.self) continue
+			Array<Item> items = Items.getOrderedOffensiveItems(ally, enemy)
+			if (count(items) == 0) continue
+			boolean canJump = ally.jumpCD <= 1 && ally.jumpItem != null
+			integer jumpCost = canJump ? ally.jumpItem!.cost : 0
+			integer reachR = ally.mp + (canJump ? ally.jumpItem!.maxRange : 0)
+			integer d0 = getCellDistance(ally.cell.id, cell.id)
+			real walkDmg = 0.0
+			real jumpDmg = 0.0
+			integer tpW = ally.tp
+			integer tpJ = ally.tp - jumpCost
+			for (Item it in items) {
+				if (d0 > reachR + it.maxRange) continue
+				integer how = MapDamage._castFrom(ally, it, cell, canJump)
+				if (how == 0) continue
+				real one = MapDamage.getDamage(ally, enemy, it, 1.0, csq)
+				if (one <= 0) continue
+				integer maxU = it.haveCD ? 1 : (it.maxUse > 0 ? it.maxUse : 99)
+				if (how == 1 && tpW >= it.cost) {
+					integer u = min(maxU, floor(tpW / it.cost))
+					walkDmg += one * u
+					tpW -= u * it.cost
+				}
+				if (canJump && tpJ >= it.cost) {
+					integer u = min(maxU, floor(tpJ / it.cost))
+					jumpDmg += one * u
+					tpJ -= u * it.cost
+				}
+			}
+			total += max(walkDmg, jumpDmg)
+		}
+		MapDamage._pointOps += getOperations() - t0
+		if (csq == null) MapDamage._pointMemo[key] = total
+		return total
+	}
+
+	// 1: a cast cell for `cell` is in walk reach; 2: only in jump reach; 0: none
+	static integer _castFrom(Entity ally, Item it, Cell cell, boolean canJump) {
+		boolean viaJump = false
+		for (Cell c in MapDanger.getCachedTargetableCells(it, cell)) {
+			integer? w = ally.reachableCells[c]
+			if (w != null && w <= ally.mp) return 1
+			if (canJump && !viaJump && ally.reachableCellsJump[c] != null) viaJump = true
+		}
+		return viaJump ? 2 : 0
+	}
+
+	/*
+	 * Position-free burst of the allies who play before `enemy`: each ally's ordered offensive items,
+	 * greedy on its TP, no reach. Upper bound used to gate the point queries (abduction victims).
+	 */
+	static real getBurstBeforeEnemy(Entity enemy) {
+		real total = 0.0
+		for (Entity ally in MapDamage._getAlliesBeforeEnemy(enemy)) {
+			if (ally == Fight.self) continue
+			integer tp = ally.tp
+			for (Item it in Items.getOrderedOffensiveItems(ally, enemy)) {
+				if (tp < it.cost) continue
+				real one = MapDamage.getDamage(ally, enemy, it, 1.0, null)
+				if (one <= 0) continue
+				integer maxU = it.haveCD ? 1 : (it.maxUse > 0 ? it.maxUse : 99)
+				integer u = min(maxU, floor(tp / it.cost))
+				total += one * u
+				tp -= u * it.cost
+			}
+		}
+		return total
 	}
 
 	/*

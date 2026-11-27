@@ -158,15 +158,8 @@ class MapTactical {
 			_initRepottingCandidates()
 		}
 
-		// Initialize grapple candidates if chip is available
-		if (Fight.grappleReady && Fight.grappleItem != null) {
-			_initGrappleCandidates()
-		}
-
-		// Initialize boxing glove candidates if chip is available
-		if (Fight.boxingGloveReady && Fight.boxingGloveItem != null) {
-			_initBoxingGloveCandidates()
-		}
+		// Grapple and boxing glove candidates (landing chosen), if either chip is available
+		_initSlideCandidates()
 
 		// Initialize attract-push combos if both chips are available
 		if (Fight.grappleReady && Fight.boxingGloveReady &&
@@ -181,6 +174,7 @@ class MapTactical {
 		}
 
 		_opsUsed = getOperations() - startOps
+		debug("MapTactical ops=" + _opsUsed + " pulls=" + count(_grappleCandidates) + " pushes=" + count(_boxingGloveCandidates))
 	}
 
 	/*
@@ -241,6 +235,12 @@ class MapTactical {
 			// Skip Fennel puzzle entities
 			if (BossFennel.shouldNotTarget(entity) || BossPotiMalef.holdsBlockCell(entity)) continue
 
+			// Kill victims: the cast cell IS the landing, so choose it (walk or jump reach);
+			// no improving landing -> the plain cheapest-cell candidate below (vulnerability line)
+			if (!entity.isFriend && isKillVictim(entity)) {
+				if (_addVictimInversions(invItem, entity, reachable, selfCell, true) > 0) continue
+			}
+
 			// Find best cast position
 			Array<any>? castResult = _findBestCastCell(invItem, entity.cell, reachable, selfCell)
 			if (castResult == null) continue
@@ -296,6 +296,72 @@ class MapTactical {
 				}
 			}
 		}
+	}
+
+	/*
+	 * Inversion on a kill victim: the enemy lands on our cast cell, so every in-line cast cell is a
+	 * landing to choose (range minRange..maxRange, line of sight = no wall or entity in between; our own
+	 * cell counts as free since we move first). Cast cells come from the walk reach, or from the jump
+	 * reach when the jump is ready and TP covers jump + inversion (ComboBuilder._buildWithSwap inserts
+	 * the jump). Cells nearest the allies who play before the victim are scored first, so the
+	 * point-query budget (MapDamage.POINT_OPS_BUDGET) goes to the likely kill cells. Keeps
+	 * INV_PER_VICTIM cells, best kill-aware score first, each rescored with the inversion's own
+	 * consequences (vulnerability). Cost: <= 4 x maxRange cell probes + one moveEnemyDelta per cell.
+	 */
+	static integer INV_PER_VICTIM = 2
+
+	static integer _addVictimInversions(Item invItem, Entity entity, Map<Cell, integer> reachable, Cell selfCell, boolean allowJump) {
+		Item? jump = Fight.self.jumpItem
+		boolean canJump = allowJump && jump != null && Fight.self.jumpCD == 0 && Fight.self.tp >= invItem.cost + jump!.cost
+		Map<Cell, integer>? jumpReach = canJump ? Fight.self.jumpExtendedReachableCells : null
+		Cell p = entity.cell
+		Array<Entity> killers = MapDamage._getAlliesBeforeEnemy(entity)
+
+		Array<Cell> cells = []
+		Array<integer> mps = []
+		Array<integer> near = []
+		for (integer dir = 0; dir < 4; dir++) {
+			integer dx = _dirDeltas[dir][0]
+			integer dy = _dirDeltas[dir][1]
+			for (integer n = 1; n <= invItem.maxRange; n++) {
+				Cell? c = _cellAt(p.x + n * dx, p.y + n * dy)
+				if (!_slideFree(c, selfCell)) break
+				if (n < invItem.minRange) continue
+				integer? mp = c!.id == selfCell.id ? 0 : reachable[c!]
+				if (mp == null && jumpReach != null) mp = jumpReach![c!]
+				if (mp == null) continue
+				integer dk = 99
+				for (Entity k in killers) dk = min(dk, getCellDistance(k.cell.id, c!.id))
+				push(cells, c!)
+				push(mps, mp!)
+				push(near, dk)
+			}
+		}
+		if (count(cells) == 0) return 0
+
+		// Nearest the killers first
+		Array<integer> order = []
+		for (integer i = 0; i < count(cells); i++) push(order, i)
+		order = arraySort(order, (integer a, integer b) -> integer { return near[a] - near[b] }) as Array<integer>
+
+		Array<MovementCandidate> mine = []
+		for (integer i in order) {
+			real score = moveEnemyDelta(entity, p, cells[i], null)
+			if (score <= 0) continue
+			MovementCandidate mc = MovementCandidate.forInversion(invItem, cells[i], entity, mps[i], score)
+			mc.rank = score
+			push(mine, mc)
+		}
+		Array<MovementCandidate> kept = []
+		_keepTop(mine, INV_PER_VICTIM, kept)
+		for (MovementCandidate mc in kept) {
+			// Rescore with the inversion's own consequences (vulnerability on the victim)
+			Action invAction = Action(invItem, mc.fromCell, p)
+			mc.score = _scoreMoveEnemy(entity, p, mc.fromCell, invAction.consequences)
+			push(_inversionCandidates, mc)
+			if (_candidateByTargetId[entity.id] == null) _candidateByTargetId[entity.id] = mc
+		}
+		return count(kept)
 	}
 
 	/*
@@ -483,162 +549,212 @@ class MapTactical {
 	}
 
 	/*
-	 * Initialize grapple candidates for current turn.
-	 * CHIP_GRAPPLE pulls the first entity in line toward the caster.
-	 * Uses barycenter-based direction selection (toward allies, away from enemies).
-	 * Called only when Fight.grappleReady && Fight.grappleItem != null.
+	 * Grapple and boxing glove candidates, landing chosen (generator semantics).
+	 *
+	 * The first entity in line from the caster (grapple 1-8, glove 2-8) slides toward
+	 * the AIMED cell and stops there or at the first obstacle (Map.getAttract/
+	 * PushLastAvailableCell), so the landing is a choice, not always the full slide.
+	 * Same move model as BossFennel._addCandidates.
+	 *
+	 * Per target and direction: the free run ahead (landing side) and behind it.
+	 *   pull: landing n in 1..F-1, caster at k in n+1..min(F, 8) past the landing
+	 *   push: landing n in 1..min(F, 6), caster at k in 2..min(B, 8-n) behind the target
+	 * The cheapest reachable caster per landing comes from one pass over the run.
+	 * Each landing is scored once for both chips: `score` is the allies-before-enemy
+	 * damage delta (_scoreMoveEnemy) or the ally danger delta, the tactical bonus as
+	 * before. `rank` adds what a cheap "we can hit it" proxy (range +- MP left, no LOS)
+	 * gains over not moving: it only ORDERS candidates, so a real abduction (out of our
+	 * reach -> in it) comes first; our real hits are scored by the post-move pool.
+	 *
+	 * Cost: per target 4 x (<=16 cell probes + <=7 landings), one getDamageBeforeEnemy
+	 * per landing; targets farther than 8 + MP are skipped. Kept: SLIDE_PER_TARGET
+	 * landings per target, SLIDE_MAX per chip (each costs a combo build, ~100-300k).
+	 * Called only when Fight.grappleReady or Fight.boxingGloveReady.
 	 */
-	static void _initGrappleCandidates() {
-		Item grappleItem = Fight.grappleItem!
+	static integer SLIDE_PER_TARGET = 2
+	static integer SLIDE_MAX = 4
 
-		// Check TP (cooldown already checked in Fight.refresh)
-		if (Fight.self.tp < grappleItem.cost) return;
+	static Cell? _cellAt(integer x, integer y) {
+		Map<integer, Cell>? col = Board.cellsXY[x]
+		if (col == null) return null
+		return col[y]
+	}
 
-		// Get self's extended reachable cells
+	// A cell an entity can slide through or a caster can stand on: we move before casting
+	static boolean _slideFree(Cell? c, Cell selfCell) {
+		if (c == null || c.isWall) return false
+		return c.id == selfCell.id || Board.entityCells[c] == null
+	}
+
+	static void _initSlideCandidates() {
+		Item? grapple = (Fight.grappleReady && Fight.grappleItem != null && Fight.self.tp >= Fight.grappleItem!.cost) ? Fight.grappleItem : null
+		Item? glove = (Fight.boxingGloveReady && Fight.boxingGloveItem != null && Fight.self.tp >= Fight.boxingGloveItem!.cost) ? Fight.boxingGloveItem : null
+		if (grapple == null && glove == null) return;
+
 		Map<Cell, integer> reachable = Fight.self.extendedReachableCells
 		Cell selfCell = Fight.self.cell
+		integer selfMP = Fight.self.mp
+		integer reachDist = 8 + selfMP + 2
 
-		// Process all entities (primarily enemies, but could pull allies for repositioning)
-		Map<integer, Entity> allEntities = Fight.getAllAlive()
+		// Our own hit items for the proxy: offensive, ready, not tactical
+		Array<Item> hitItems = []
+		for (Item it in Fight.self.items) {
+			if (!it.isOffensive || it.isTactical) continue
+			if (getCooldown(it.id, Fight.self.id) > 0) continue
+			push(hitItems, it)
+		}
 
-		for (integer entityId : Entity entity in allEntities) {
-			// Skip self
+		Array<MovementCandidate> pulls = []
+		Array<MovementCandidate> pushes = []
+
+		for (integer entityId : Entity entity in Fight.getAllAlive()) {
 			if (entityId == Fight.self.id) continue
-			// Skip static entities (turrets) and rooted ones (plants) - can't be moved
 			if (entity.isStatic || entity.isRooted) continue
-			// Skip Fennel puzzle entities (crystals and graal while graal is alive)
 			if (BossFennel.shouldNotTarget(entity) || BossPotiMalef.holdsBlockCell(entity)) continue
+			Cell p = entity.cell
+			if (getCellDistance(selfCell.id, p.id) > reachDist) continue
 
-			// Get strategic cast directions (toward ally barycenter, away from enemy barycenter)
-			Array<integer> directions = _getStrategicCastDirections(entity.cell, true)
-			if (count(directions) == 0) continue
+			boolean enemy = !entity.isFriend
+			real coef = 0.0
+			real hitNow = 0.0
+			Array<real> hitDmg = []
+			if (enemy) {
+				coef = Scoring.getDynamicCoef(entity, Stats.HP, null)
+				for (Item it in hitItems) push(hitDmg, MapDamage.getDamage(Fight.self, entity, it, 1.0, null))
+				hitNow = _selfHitProxy(hitItems, hitDmg, selfCell, p, selfMP, Fight.self.tp)
+			}
 
-			// Find best candidate across strategic directions
-			MovementCandidate? bestCandidate = null
+			Array<MovementCandidate> myPulls = []
+			Array<MovementCandidate> myPushes = []
 
-			for (integer dir in directions) {
-				// Find best reachable cast cell in this direction
-				Array<any>? castResult = _findBestCastCellInDirection(grappleItem, entity.cell, reachable, selfCell, dir)
-				if (castResult == null) continue
+			for (integer dir = 0; dir < 4; dir++) {
+				integer dx = _dirDeltas[dir][0]
+				integer dy = _dirDeltas[dir][1]
 
-				Cell castFrom = castResult[0] as Cell
-				integer mpCost = castResult[1] as integer
+				// Free run ahead (landing side), up to 8, with each cell's MP cost as a caster
+				Array<Cell> ahead = []
+				Array<integer> aheadCost = []
+				for (integer k = 1; k <= 8; k++) {
+					Cell? c = _cellAt(p.x + k * dx, p.y + k * dy)
+					if (!_slideFree(c, selfCell)) break
+					push(ahead, c!)
+					push(aheadCost, c!.id == selfCell.id ? 0 : (reachable[c!] ?? -1))
+				}
+				integer F = count(ahead)
+				if (F == 0) continue
 
-				// Check LOS is clear (no walls or other entities blocking)
-				if (!_checkLOS(castFrom, entity.cell, entity, null, null)) continue
+				// Free run behind (glove casters), up to 7
+				Array<integer> behindCost = []
+				Array<Cell> behind = []
+				if (glove != null) {
+					for (integer k = 1; k <= 7; k++) {
+						Cell? c = _cellAt(p.x - k * dx, p.y - k * dy)
+						if (!_slideFree(c, selfCell)) break
+						push(behind, c!)
+						push(behindCost, c!.id == selfCell.id ? 0 : (reachable[c!] ?? -1))
+					}
+				}
 
-				// Calculate where target ends up after being pulled
-				Cell? destCell = _computeAttractDestination(castFrom, entity.cell, grappleItem)
-				if (destCell == null) continue
-				if (destCell.id == entity.cell.id) continue  // No movement
+				// Pull casters: suffix minimum over ahead[k-1], k in n+1..F
+				Array<integer> sufIdx = []
+				if (grapple != null) {
+					for (integer i = 0; i <= F; i++) push(sufIdx, -1)
+					integer bestI = -1
+					for (integer i = F - 1; i >= 0; i--) {
+						if (aheadCost[i] >= 0 && (bestI < 0 || aheadCost[i] <= aheadCost[bestI])) bestI = i
+						sufIdx[i] = bestI
+					}
+				}
 
-				// Score the pull (applied by ComboBuilder._applyTacticalBonus)
-				real score = _scoreAttract(entity, entity.cell, destCell, grappleItem)
+				for (integer n = 1; n <= F && n <= 7; n++) {
+					Cell v = ahead[n - 1]
+					Cell? pullFrom = null
+					integer pullMP = 0
+					if (grapple != null && n < F) {
+						integer i = sufIdx[n]  // casters at k >= n+1 -> index >= n
+						if (i >= 0) { pullFrom = ahead[i]; pullMP = aheadCost[i] }
+					}
+					Cell? pushFrom = null
+					integer pushMP = 0
+					if (glove != null && n <= 8 - glove!.minRange) {
+						integer kMax = min(count(behind), 8 - n)
+						for (integer k = glove!.minRange; k <= kMax; k++) {
+							integer cst = behindCost[k - 1]
+							if (cst >= 0 && (pushFrom == null || cst < pushMP)) { pushFrom = behind[k - 1]; pushMP = cst }
+						}
+					}
+					if (pullFrom == null && pushFrom == null) continue
 
-				// Keep best scoring candidate
-				if (bestCandidate == null || score > bestCandidate.score) {
-					bestCandidate = MovementCandidate.forAttract(
-						grappleItem,
-						castFrom,
-						entity,
-						destCell,
-						mpCost,
-						score
-					)
+					real score = enemy
+						? moveEnemyDelta(entity, p, v, null)
+						: _scoreMoveAlly(entity, p, v)
+					if (!enemy && score <= 0) continue
+
+					if (pullFrom != null) {
+						real hitAfter = enemy ? _selfHitProxy(hitItems, hitDmg, pullFrom!, v, selfMP - pullMP, Fight.self.tp - grapple!.cost) : 0.0
+						real rank = score + (hitAfter - hitNow) * (-coef)
+						if (rank > 0 || (score >= 0 && hitAfter > 0)) {
+							MovementCandidate mc = MovementCandidate.forAttract(grapple!, pullFrom!, entity, v, pullMP, score)
+							mc.rank = rank
+							push(myPulls, mc)
+						}
+					}
+					if (pushFrom != null) {
+						real hitAfter = enemy ? _selfHitProxy(hitItems, hitDmg, pushFrom!, v, selfMP - pushMP, Fight.self.tp - glove!.cost) : 0.0
+						real rank = score + (hitAfter - hitNow) * (-coef)
+						if (rank > 0 || (score >= 0 && hitAfter > 0)) {
+							MovementCandidate mc = MovementCandidate.forPush(glove!, pushFrom!, entity, v, pushMP, score)
+							mc.rank = rank
+							push(myPushes, mc)
+						}
+					}
 				}
 			}
 
-			// Only keep candidates with positive score (actual benefit)
-			if (bestCandidate != null && bestCandidate.score > 0) {
-				push(_grappleCandidates, bestCandidate)
-				_grappleCandidateByTargetId[entityId] = bestCandidate
-			}
+			_keepTop(myPulls, SLIDE_PER_TARGET, pulls)
+			_keepTop(myPushes, SLIDE_PER_TARGET, pushes)
 		}
 
-		// Sort by mpCost ascending (cheapest first)
-		_grappleCandidates = arraySort(_grappleCandidates, (MovementCandidate a, MovementCandidate b) -> integer {
-			return a.mpCost - b.mpCost
-		}) as Array<MovementCandidate>
+		_keepTop(pulls, SLIDE_MAX, _grappleCandidates)
+		_keepTop(pushes, SLIDE_MAX, _boxingGloveCandidates)
+		for (MovementCandidate mc in _grappleCandidates) {
+			if (_grappleCandidateByTargetId[mc.target.id] == null) _grappleCandidateByTargetId[mc.target.id] = mc
+		}
+		for (MovementCandidate mc in _boxingGloveCandidates) {
+			if (_boxingGloveCandidateByTargetId[mc.target.id] == null) _boxingGloveCandidateByTargetId[mc.target.id] = mc
+		}
 	}
 
 	/*
-	 * Initialize boxing glove candidates for current turn.
-	 * CHIP_BOXING_GLOVE pushes the first entity in line away from the caster.
-	 * Uses barycenter-based direction selection (toward allies, away from enemies).
-	 * Called only when Fight.boxingGloveReady && Fight.boxingGloveItem != null.
+	 * Best damage we can still put on the moved enemy: for each ready item whose range
+	 * band [min - mp, max + mp] (Manhattan, no LOS) covers the landing from the cast
+	 * cell, its damage times the uses the TP left allows. Ranking proxy only.
 	 */
-	static void _initBoxingGloveCandidates() {
-		Item boxingItem = Fight.boxingGloveItem!
-
-		// Check TP (cooldown already checked in Fight.refresh)
-		if (Fight.self.tp < boxingItem.cost) return;
-
-		// Get self's extended reachable cells
-		Map<Cell, integer> reachable = Fight.self.extendedReachableCells
-		Cell selfCell = Fight.self.cell
-
-		// Process all entities
-		Map<integer, Entity> allEntities = Fight.getAllAlive()
-
-		for (integer entityId : Entity entity in allEntities) {
-			// Skip self
-			if (entityId == Fight.self.id) continue
-			// Skip static entities (turrets) and rooted ones (plants) - can't be moved
-			if (entity.isStatic || entity.isRooted) continue
-			// Skip Fennel puzzle entities (crystals and graal while graal is alive)
-			if (BossFennel.shouldNotTarget(entity) || BossPotiMalef.holdsBlockCell(entity)) continue
-
-			// Get strategic cast directions (toward ally barycenter, away from enemy barycenter)
-			// For boxing glove, isGrapple=false flips the directions appropriately
-			Array<integer> directions = _getStrategicCastDirections(entity.cell, false)
-			if (count(directions) == 0) continue
-
-			// Find best candidate across strategic directions
-			MovementCandidate? bestCandidate = null
-
-			for (integer dir in directions) {
-				// Find best reachable cast cell in this direction
-				Array<any>? castResult = _findBestCastCellInDirection(boxingItem, entity.cell, reachable, selfCell, dir)
-				if (castResult == null) continue
-
-				Cell castFrom = castResult[0] as Cell
-				integer mpCost = castResult[1] as integer
-
-				// Calculate where target ends up after being pushed
-				Cell? destCell = _computePushDestination(castFrom, entity.cell, boxingItem)
-				if (destCell == null) continue
-				if (destCell.id == entity.cell.id) continue  // No movement
-
-				// Check LOS to destination is clear (entity is on the line, will be pushed)
-				if (!_checkLOS(castFrom, destCell, entity, null, null)) continue
-
-				// Score the push (applied by ComboBuilder._applyTacticalBonus)
-				real score = _scorePush(entity, entity.cell, destCell, boxingItem)
-
-				// Keep best scoring candidate
-				if (bestCandidate == null || score > bestCandidate.score) {
-					bestCandidate = MovementCandidate.forPush(
-						boxingItem,
-						castFrom,
-						entity,
-						destCell,
-						mpCost,
-						score
-					)
-				}
-			}
-
-			// Only keep candidates with positive score (actual benefit)
-			if (bestCandidate != null && bestCandidate.score > 0) {
-				push(_boxingGloveCandidates, bestCandidate)
-				_boxingGloveCandidateByTargetId[entityId] = bestCandidate
-			}
+	static real _selfHitProxy(Array<Item> items, Array<real> dmg, Cell from, Cell land, integer mpLeft, integer tpLeft) {
+		integer d = getCellDistance(from.id, land.id)
+		integer mp = max(0, mpLeft)
+		real best = 0.0
+		for (integer i = 0; i < count(items); i++) {
+			Item it = items[i]
+			if (dmg[i] <= 0 || it.cost > tpLeft) continue
+			if (d - mp > it.maxRange || d + mp < it.minRange) continue
+			integer uses = floor(tpLeft / it.cost)
+			if (it.maxUse > 0 && uses > it.maxUse) uses = it.maxUse
+			real v = dmg[i] * uses
+			if (v > best) best = v
 		}
+		return best
+	}
 
-		// Sort by mpCost ascending (cheapest first)
-		_boxingGloveCandidates = arraySort(_boxingGloveCandidates, (MovementCandidate a, MovementCandidate b) -> integer {
+	// Highest rank first, at most `n`, appended to `out`
+	static void _keepTop(Array<MovementCandidate> src, integer n, Array<MovementCandidate> out) {
+		if (count(src) == 0) return;
+		Array<MovementCandidate> sorted = arraySort(src, (MovementCandidate a, MovementCandidate b) -> integer {
+			if (a.rank > b.rank) return -1
+			if (a.rank < b.rank) return 1
 			return a.mpCost - b.mpCost
 		}) as Array<MovementCandidate>
+		for (integer i = 0; i < count(sorted) && i < n; i++) push(out, sorted[i])
 	}
 
 	/*
@@ -802,12 +918,7 @@ class MapTactical {
 	static real _scoreAttractPushCombo(Entity enemy, Cell originalCell, Cell finalCell) {
 		// Score based on damage potential at each position
 		// No consequences here - proper consequences handled when the Action is actualized
-		real dmgAtOriginal = MapDamage.getDamageBeforeEnemy(originalCell, enemy, null)
-		real dmgAtFinal = MapDamage.getDamageBeforeEnemy(finalCell, enemy, null)
-		real dmgDelta = dmgAtFinal - dmgAtOriginal
-
-		real coef = Scoring.getDynamicCoef(enemy, Stats.HP, null)
-		real score = dmgDelta * (-coef)  // Negate: more damage to enemy = positive score
+		real score = moveEnemyDelta(enemy, originalCell, finalCell, null)
 
 		// Tiebreaker: when damage delta is similar, prefer pushing further
 		integer distMoved = getCellDistance(originalCell.id, finalCell.id)
@@ -1094,6 +1205,77 @@ class MapTactical {
 	// ════════════════════════════════════════════════════════════
 
 	/*
+	 * Kill-aware abduction value. A KILL VICTIM is an enemy whose position-free allied burst before
+	 * its turn (MapDamage.getBurstBeforeEnemy) clears its HP by KILL_MARGIN: only victims pay for
+	 * point queries; the others keep the damage maps. A kill on a cell needs the point-query damage
+	 * to clear HP + the heals its teammates can still land on it THERE (BattleState.healBeforeTurnAt).
+	 * Memo per entity turn.
+	 */
+	static real KILL_MARGIN = 1.15   // allied damage must clear effective life by this factor
+	static real KILL_P = 0.3         // share of the kill value credited: measured conversion of predicted kills (A/B 11-27: 34/109)
+	static Map<integer, boolean> _victimMemo = [:]
+	static integer _victimMemoKey = -1
+
+	// HP + heals its teammates playing before it can still land on it at `cell`
+	static real _effLife(Entity enemy, Cell cell, Consequences? conseq) {
+		return enemy.getCurrentHP(conseq) + BattleState.healBeforeTurnAt(enemy, cell)
+	}
+
+	static boolean isKillVictim(Entity enemy) {
+		integer k = getTurn() * 1000 + Fight.self.id
+		if (k != _victimMemoKey) {
+			_victimMemo = [:]
+			_victimMemoKey = k
+		}
+		boolean? m = _victimMemo[enemy.id]
+		if (m != null) return m
+		// Position-free upper bound: burst vs bare HP (heals depend on where it stands)
+		boolean v = !enemy.isInvincible && MapDamage.getBurstBeforeEnemy(enemy) >= enemy.getCurrentHP(null) * KILL_MARGIN
+		_victimMemo[enemy.id] = v
+		return v
+	}
+
+	// Point queries for this enemy: a kill victim while the turn's point budget lasts
+	static boolean _pointMode(Entity enemy) {
+		return isKillVictim(enemy) && !MapDamage.pointBudgetSpent()
+	}
+
+	// Allies kill `enemy` on `cell` before its turn (point mode only)
+	static boolean killsAt(Cell cell, Entity enemy, Consequences? conseq) {
+		if (!_pointMode(enemy)) return false
+		return MapDamage.getDamageBeforeEnemyAt(cell, enemy, conseq) >= _effLife(enemy, cell, conseq) * KILL_MARGIN
+	}
+
+	/*
+	 * Score of moving an enemy from oldCell to newCell: the one entry point for every move-enemy
+	 * score (slides, attract-push, inversion, repel). A DELTA, so a victim already killable where it
+	 * stands earns no kill. The mode is decided ONCE for both cells (point queries, or the damage
+	 * maps once the point budget is spent): mixing them would swing the delta by 15-30k.
+	 */
+	static real moveEnemyDelta(Entity enemy, Cell oldCell, Cell newCell, Consequences? conseq) {
+		boolean point = _pointMode(enemy)
+		real old = _cellValue(oldCell, enemy, null, point)
+		return _cellValue(newCell, enemy, conseq, point) - old
+	}
+
+	/*
+	 * Value of an enemy standing on `cell` at its turn, in score units: allied damage before its turn
+	 * capped at its HP (overkill is worth nothing), plus, in point mode, KILL_P of the kill value when
+	 * allies kill it there.
+	 */
+	static real _cellValue(Cell cell, Entity enemy, Consequences? conseq, boolean point) {
+		real coef = Scoring.getDynamicCoef(enemy, Stats.HP, conseq)
+		integer hp = enemy.getCurrentHP(conseq)
+		if (!point) return min(MapDamage.getDamageBeforeEnemy(cell, enemy, conseq), hp) * (-coef)
+		real d = MapDamage.getDamageBeforeEnemyAt(cell, enemy, conseq)
+		real v = min(d, hp) * (-coef)
+		if (d >= _effLife(enemy, cell, conseq) * KILL_MARGIN) {
+			v += KILL_P * ScoringConfig.KILL_VALUE * Scoring.getDynamicCoef(enemy, Stats.KILL, conseq)
+		}
+		return v
+	}
+
+	/*
 	 * Score moving an enemy from oldCell to newCell.
 	 * Based on damage delta: more damage at new pos = positive score.
 	 * @param enemy The enemy being moved
@@ -1102,11 +1284,7 @@ class MapTactical {
 	 * @param conseq Optional consequences (e.g., vulnerability from inversion)
 	 */
 	static real _scoreMoveEnemy(Entity enemy, Cell oldCell, Cell newCell, Consequences? conseq) {
-		real dmgAtNewPos = MapDamage.getDamageBeforeEnemy(newCell, enemy, conseq)
-		real dmgAtOldPos = MapDamage.getDamageBeforeEnemy(oldCell, enemy, null)
-		real dmgDelta = dmgAtNewPos - dmgAtOldPos
-		real coef = Scoring.getDynamicCoef(enemy, Stats.HP, conseq)
-		return dmgDelta * (-coef)  // Negate: more damage to enemy = positive score
+		return moveEnemyDelta(enemy, oldCell, newCell, conseq)
 	}
 
 	/*

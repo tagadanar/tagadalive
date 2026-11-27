@@ -22,6 +22,7 @@ class MovementCandidate {
 	integer mpCost          // MP to reach fromCell (0 if already in range)
 	real score              // Tactical value of this movement
 	integer extraDmg        // Collateral damage (repotting bulb damage, push wall crash)
+	real rank = 0.0         // Grapple/glove: score + our own hit proxy, orders candidates only (never scored)
 
 	constructor(
 		integer effectType,

@@ -70,6 +70,8 @@ class BattleState {
 	// own heals. This is what a poison kill has to outrun.
 	// Populated when BattleState.allyHasPsn or BattleState.allyHasHemorrhage is true.
 	static Map<Entity, real> enemyHealBeforeTurn = [:]
+	// Per-enemy heal records (_healItems), filled lazily by healBeforeTurnAt; reset each turn
+	static Map<Entity, Array<Array<real>>> enemyHealItems = [:]
 	// [enemy: HP its OWN items could restore to it on its next turn]. Those heals land
 	// after the poison tick, so they never save it from the first tick - they do save it
 	// from the second one. Populated alongside enemyHealBeforeTurn.
@@ -128,6 +130,7 @@ class BattleState {
 		enemyHasHemorrhage = false
 		enemyHealPotential = [:]
 		enemyHealBeforeTurn = [:]
+		enemyHealItems = [:]
 		enemyOwnHealPotential = [:]
 		selfDamagePotential = 0.0
 		allyLeekMeanStr = 0
@@ -409,6 +412,27 @@ class BattleState {
 	}
 
 	/*
+	 * enemyHealBeforeTurn for `target` standing on `cell` (abduction scoring: an enemy moved away
+	 * from its healers is out of their reach). Same rule: other enemies playing before it, move +
+	 * range from their cell, greedy within TP, no LOS.
+	 */
+	static real healBeforeTurnAt(Entity target, Cell cell) {
+		real total = 0.0
+		for (Entity e in target.entitiesWhoPlayBefore) {
+			if (e.isFriend || e.id == target.id) continue
+			Array<Array<real>>? items = enemyHealItems[e]
+			if (items == null) {
+				items = BattleState._healItems(e)
+				enemyHealItems[e] = items!
+			}
+			if (count(items!) == 0) continue
+			integer minRange = getCellDistance(e.cell.id, cell.id)! - e.mp
+			total += BattleState._healPotentialFrom(items!, e.tp, minRange)
+		}
+		return total
+	}
+
+	/*
 	 * Returns the count of existing ally bulbs of a specific type.
 	 * Used by summon scoring to reduce value of duplicate bulbs.
 	 */
@@ -512,8 +536,8 @@ class BattleState {
 					itemDmg += max(0.0, raw * relFactor - avgAbsShield)
 				} else if (effect.type == EFFECT_POISON) {
 					itemDmg += effect.avg * mgcMult * pwrMult
-				} else if (effect.type == EFFECT_LIFE_DAMAGE) {
-					itemDmg += effect.avg  // Life damage is flat
+				} else if (effect.type == EFFECT_LIFE_DAMAGE && !effect.modifCaster) {
+					itemDmg += max(0.0, ally.life * (effect.avg / 100) * pwrMult * relFactor - avgAbsShield)  // pct of the caster's life
 				} else if (effect.type == EFFECT_NOVA_DAMAGE) {
 					itemDmg += effect.avg * sncMult * pwrMult
 				}
