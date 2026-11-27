@@ -1212,13 +1212,14 @@ class MapTactical {
 	 * Memo per entity turn.
 	 */
 	static real KILL_MARGIN = 1.15   // allied damage must clear effective life by this factor
-	static real KILL_P = 0.3         // share of the kill value credited: measured conversion of predicted kills (A/B 11-27: 34/109)
+	static real KILL_P = 0.6         // share of the kill value credited: conversion of predicted leek kills not already doomed by poison (G1 11-27: 139/216)
 	static Map<integer, boolean> _victimMemo = [:]
 	static integer _victimMemoKey = -1
 
-	// HP + heals its teammates playing before it can still land on it at `cell`
+	// HP + heals its teammates playing before it can still land on it at `cell`, minus the poison tick
+	// it takes at its own turn start (before it acts)
 	static real _effLife(Entity enemy, Cell cell, Consequences? conseq) {
-		return enemy.getCurrentHP(conseq) + BattleState.healBeforeTurnAt(enemy, cell)
+		return enemy.getCurrentHP(conseq) + BattleState.healBeforeTurnAt(enemy, cell) - max(0, enemy.psnTurn)
 	}
 
 	static boolean isKillVictim(Entity enemy) {
@@ -1229,8 +1230,11 @@ class MapTactical {
 		}
 		boolean? m = _victimMemo[enemy.id]
 		if (m != null) return m
-		// Position-free upper bound: burst vs bare HP (heals depend on where it stands)
-		boolean v = !enemy.isInvincible && MapDamage.getBurstBeforeEnemy(enemy) >= enemy.getCurrentHP(null) * KILL_MARGIN
+		// Leeks only (bulbs/plants are low-value targets). A victim its next poison tick kills anyway earns
+		// no kill credit. Position-free upper bound: burst vs bare HP (heals depend on where it stands)
+		real life = enemy.getCurrentHP(null) - max(0, enemy.psnTurn)
+		boolean v = !enemy.isBulb && !enemy.isInvincible && life > 0
+			&& MapDamage.getBurstBeforeEnemy(enemy) >= life * KILL_MARGIN
 		_victimMemo[enemy.id] = v
 		return v
 	}
@@ -1243,7 +1247,8 @@ class MapTactical {
 	// Allies kill `enemy` on `cell` before its turn (point mode only)
 	static boolean killsAt(Cell cell, Entity enemy, Consequences? conseq) {
 		if (!_pointMode(enemy)) return false
-		return MapDamage.getDamageBeforeEnemyAt(cell, enemy, conseq) >= _effLife(enemy, cell, conseq) * KILL_MARGIN
+		real eff = _effLife(enemy, cell, conseq)
+		return eff > 0 && MapDamage.getDamageBeforeEnemyAt(cell, enemy, conseq) >= eff * KILL_MARGIN
 	}
 
 	/*
@@ -1269,7 +1274,8 @@ class MapTactical {
 		if (!point) return min(MapDamage.getDamageBeforeEnemy(cell, enemy, conseq), hp) * (-coef)
 		real d = MapDamage.getDamageBeforeEnemyAt(cell, enemy, conseq)
 		real v = min(d, hp) * (-coef)
-		if (d >= _effLife(enemy, cell, conseq) * KILL_MARGIN) {
+		real eff = _effLife(enemy, cell, conseq)
+		if (eff > 0 && d >= eff * KILL_MARGIN) {
 			v += KILL_P * ScoringConfig.KILL_VALUE * Scoring.getDynamicCoef(enemy, Stats.KILL, conseq)
 		}
 		return v
