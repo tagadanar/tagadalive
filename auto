@@ -127,6 +127,7 @@ include('AI/Algorithms/ActionKnapsack')
 include('AI/Algorithms/ComboBuilder')     // Unified combo construction (uses ActionKnapsack)
 include('AI/Algorithms/ComboExplorer')    // Multi-phase exploration (uses ComboBuilder)
 include('AI/Algorithms/BulbGreedy')       // Lightweight greedy AI for bulb turns
+include('AI/Algorithms/BulbChain')        // Tactician bulb: live abduction chain onto an allied kill cell
 
 // ────────────────────────────────────────────────────────────────────────────
 // AI DISPATCHER: Entry point for algorithm selection

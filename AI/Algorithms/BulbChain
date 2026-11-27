@@ -1,0 +1,485 @@
+/*
+ * BulbChain - the tactician bulb's live abduction chain (Wolip-style, fight 54914866 turn 5).
+ *
+ * On its own turn, the tactician bulb looks for an enemy LEEK that the allies playing before it
+ * could kill (MapTactical.isKillVictim) but not where it stands, and for a chain of displacements
+ * (grapple, glove, inversion; one jump allowed to reach a cast cell) that lands it on a cell where
+ * they do (MapTactical.killsAt, exact point query). It plays the chain step by step with natives,
+ * checks the victim's cell after each step, and re-plans once from the live board on a deviation.
+ * Otherwise nothing happens and BulbGreedy plays as before.
+ *
+ * Search: beam over (victim cell, bulb cell, TP, MP, uses), depth <= MAX_DEPTH, BEAM nodes kept per
+ * depth, ranked by the grid distance to K' (cells where the allies' position-free burst within their
+ * reach envelope clears the victim's HP: a superset of the kill cells). Exact kill checks only on
+ * landings in K' (MAX_EXACT, inside MapDamage's point budget). Moves follow the generator's rules
+ * (Map.getPushLastAvailableCell / getAttractLastAvailableCell, as in BossFennel._addCandidates).
+ *
+ * Cost: gate = isKillVictim per enemy leek (memoised burst, ~5-10k each). With a victim: K' + its
+ * BFS ~60k, per expanded node a walk BFS (~5-10k), a jump dilation (~10-20k) and the move scan
+ * (~10-20k); <= 1 + 2 x BEAM expansions; exact checks <= 300k (point budget). Hard cap OPS_CAP.
+ */
+class ChainStep {
+	Item item
+	integer launch   // walk here, then jump to `from` (-1: walk only)
+	integer from     // caster cell
+	integer aim      // cell the chip is cast on
+	integer land     // victim cell after the move
+
+	constructor(Item item, integer launch, integer from, integer aim, integer land) {
+		this.item = item
+		this.launch = launch
+		this.from = from
+		this.aim = aim
+		this.land = land
+	}
+}
+
+class ChainNode {
+	integer vCell
+	integer sCell
+	integer tp
+	integer mp
+	integer gUses
+	integer pUses
+	boolean inv
+	boolean jump
+	Array<ChainStep> steps
+
+	constructor(integer vCell, integer sCell, integer tp, integer mp, integer gUses, integer pUses,
+			boolean inv, boolean jump, Array<ChainStep> steps) {
+		this.vCell = vCell
+		this.sCell = sCell
+		this.tp = tp
+		this.mp = mp
+		this.gUses = gUses
+		this.pUses = pUses
+		this.inv = inv
+		this.jump = jump
+		this.steps = steps
+	}
+}
+
+class BulbChain {
+	static integer BEAM = 5
+	static integer MAX_DEPTH = 3
+	static integer MAX_EXACT = 8
+	static integer OPS_CAP = 1000000
+	static Array<Array<integer>> DIRS = [[1, 0], [-1, 0], [0, 1], [0, -1]]
+
+	// The chain's victim this turn: BulbGreedy's loop must not displace it again
+	static integer lockedVictim = -1
+	static integer lockedTurn = -1
+
+	static Map<integer, boolean> _blocked = [:]
+	static integer _vStart = -1
+	static Item? _glove = null
+	static Item? _grapple = null
+	static Item? _inv = null
+	static Item? _jump = null
+	static Map<integer, integer> _uses = [:]
+	static Map<integer, integer> _distK = [:]
+	static Map<integer, boolean> _kZone = [:]
+	static Map<integer, real> _kVal = [:]   // K' cells: allied burst bound / needed damage
+	static integer EXACT_PER_DEPTH = 3
+	// Search scratch (per node expansion)
+	static Map<integer, integer> _reach = [:]
+	static Map<integer, integer> _jumpReach = [:]
+	static Map<integer, ChainNode> _children = [:]
+	static ChainNode? _parent = null
+	static integer _t0 = 0
+	static boolean _acted = false     // a native move or chip was played (the board changed)
+	static boolean _complete = false  // the last _play ran every step as planned
+
+	static boolean isLocked(Entity e) {
+		return BulbChain.lockedTurn == getTurn() && BulbChain.lockedVictim == e.id
+	}
+
+	static Cell? _at(integer x, integer y) {
+		Map<integer, Cell>? col = Board.cellsXY[x]
+		if (col == null) return null
+		return col[y]
+	}
+
+	/*
+	 * Entry point (BulbGreedy.runTurn). Returns true when it moved something (board changed).
+	 */
+	static boolean run() {
+		if (Fight.self.extendedType != BULB_TACTICIAN) return false
+		if (BossPotiMalef.getResurrectionCell() != null) return false
+		BulbChain._glove = null
+		BulbChain._grapple = null
+		BulbChain._inv = null
+		BulbChain._jump = null
+		for (Item it in Fight.self.items) {
+			if (getCooldown(it.id, Fight.self.id) > 0) continue
+			if (it.id == CHIP_BOXING_GLOVE) BulbChain._glove = it
+			if (it.id == CHIP_GRAPPLE) BulbChain._grapple = it
+			if (it.id == CHIP_INVERSION) BulbChain._inv = it
+			if (it.id == CHIP_JUMP) BulbChain._jump = it
+		}
+		if (BulbChain._glove == null && BulbChain._grapple == null && BulbChain._inv == null) return false
+		if (getTP() < 3) return false
+		BulbChain._uses = [:]
+
+		// The chain's point queries must not starve BulbGreedy's own (its displacement scores switch to
+		// the damage maps once MapDamage's per-turn point budget is spent): give the budget back after
+		MapDamage.pointBudgetSpent()
+		integer pointOps0 = MapDamage._pointOps
+		boolean acted = BulbChain._run()
+		MapDamage._pointOps = pointOps0
+		return acted
+	}
+
+	static boolean _run() {
+		// Gate: an enemy leek the allies before it can kill, but not where it stands
+		Array<Entity> victims = []
+		for (integer id : Entity e in Fight.getEnemiesAlive()) {
+			if (e.isBulb || e.isInvincible || e.isStatic || BossFennel.shouldNotTarget(e)) continue
+			if (!MapTactical.isKillVictim(e)) continue
+			if (MapTactical.killsAt(e.cell, e, null)) continue
+			push(victims, e)
+		}
+		if (count(victims) == 0) return false
+
+		BulbChain._t0 = getOperations()
+		BulbChain._acted = false
+		boolean moved = false
+		for (Entity victim in victims) {
+			Array<ChainStep>? plan = BulbChain._search(victim)
+			if (plan == null) continue
+			integer played = BulbChain._play(victim, plan!)
+			if (played > 0) moved = true
+			if (!BulbChain._complete && played > 0 && getTP()! >= 3) {
+				// Deviation after a displacement: one re-plan from the live board
+				Array<ChainStep>? plan2 = BulbChain._search(victim)
+				if (plan2 != null) BulbChain._play(victim, plan2!)
+			}
+			if (moved) {
+				BulbChain.lockedVictim = victim.id
+				BulbChain.lockedTurn = getTurn()
+				integer at = getCell(victim.id)!
+				debug("##ABD##|v:" + victim.id + "|t:" + getTurn() + "|land:" + at + "|kill:"
+					+ (MapTactical.killsAt(Board.cells[at]!, victim, null) ? 1 : 0) + "|by:" + Fight.self.id + "|chain:1")
+				break
+			}
+		}
+		debug("BULB chain ops=" + Benchmark.format(getOperations() - BulbChain._t0) + " moved=" + moved)
+		return BulbChain._acted
+	}
+
+	static void _readBoard(Entity victim) {
+		BulbChain._blocked = [:]
+		for (integer id in getAliveEnemies()) BulbChain._blocked[getCell(id)!] = true
+		for (integer id in getAliveAllies()) {
+			if (id != Fight.self.id) BulbChain._blocked[getCell(id)!] = true
+		}
+		BulbChain._vStart = getCell(victim.id)!
+	}
+
+	// Free for the victim and as a path cell, in this node's board
+	static boolean _free(Cell? c, ChainNode n) {
+		if (c == null || c.isWall) return false
+		integer id = c.id
+		if (id == n.vCell || id == n.sCell) return false
+		return !BulbChain._blocked[id] || id == BulbChain._vStart
+	}
+
+	/*
+	 * K' (position-free bound of the kill cells) and the grid distance to it.
+	 */
+	static boolean _initGoal(Entity victim) {
+		BulbChain._kZone = [:]
+		BulbChain._kVal = [:]
+		BulbChain._distK = [:]
+		real life = victim.getCurrentHP(null) - max(0, victim.psnTurn)
+		if (life <= 0) return false
+		real need = life * MapTactical.KILL_MARGIN
+		Array<integer> ax = []
+		Array<integer> ay = []
+		Array<integer> ar = []
+		Array<real> ab = []
+		for (Entity ally in MapDamage._getAlliesBeforeEnemy(victim)) {
+			if (ally == Fight.self) continue
+			integer tp = ally.tp
+			real burst = 0.0
+			integer maxR = 0
+			for (Item it in Items.getOrderedOffensiveItems(ally, victim)) {
+				if (tp < it.cost) continue
+				real one = MapDamage.getDamage(ally, victim, it, 1.0, null)
+				if (one <= 0) continue
+				integer maxU = it.haveCD ? 1 : (it.maxUse > 0 ? it.maxUse : 99)
+				integer u = min(maxU, floor(tp / it.cost))
+				burst += one * u
+				tp -= u * it.cost
+				if (it.maxRange > maxR) maxR = it.maxRange
+			}
+			if (burst <= 0) continue
+			boolean canJump = ally.jumpCD <= 1 && ally.jumpItem != null
+			push(ax, ally.cell.x)
+			push(ay, ally.cell.y)
+			push(ar, ally.mp + (canJump ? ally.jumpItem!.maxRange : 0) + maxR)
+			push(ab, burst)
+		}
+		integer na = count(ab)
+		if (na == 0) return false
+		Array<Cell> layer = []
+		for (integer id : Cell c in Board.cells) {
+			if (c.isWall) continue
+			real b = 0.0
+			for (integer i = 0; i < na; i++) {
+				if (abs(c.x - ax[i]) + abs(c.y - ay[i]) <= ar[i]) b += ab[i]
+			}
+			if (b >= need) {
+				BulbChain._kZone[id] = true
+				BulbChain._kVal[id] = b / need
+				BulbChain._distK[id] = 0
+				push(layer, c)
+			}
+		}
+		if (count(layer) == 0) return false
+		integer d = 0
+		while (count(layer) > 0) {
+			d++
+			Array<Cell> next = []
+			for (Cell c in layer) {
+				for (Cell nb in c.neighbors) {
+					if (BulbChain._distK[nb.id] != null) continue
+					BulbChain._distK[nb.id] = d
+					push(next, nb)
+				}
+			}
+			layer = next
+		}
+		return true
+	}
+
+	static Array<ChainStep>? _search(Entity victim) {
+		BulbChain._readBoard(victim)
+		if (!BulbChain._initGoal(victim)) return null
+		integer g = BulbChain._glove != null ? BulbChain._glove!.maxUse - (BulbChain._uses[CHIP_BOXING_GLOVE] ?? 0) : 0
+		integer p = BulbChain._grapple != null ? BulbChain._grapple!.maxUse - (BulbChain._uses[CHIP_GRAPPLE] ?? 0) : 0
+		boolean inv = BulbChain._inv != null && getCooldown(CHIP_INVERSION, Fight.self.id) == 0 && !victim.isDense
+		boolean jump = BulbChain._jump != null && getCooldown(CHIP_JUMP, Fight.self.id) == 0
+		ChainNode root = ChainNode(BulbChain._vStart, getCell()!, getTP()!, getMP()!, g, p, inv, jump, [])
+		Array<ChainNode> layer = [root]
+		Map<integer, boolean> tested = [BulbChain._vStart: true]
+		integer exact = 0
+		ChainNode? best = null
+		real bestMargin = 0.0
+		for (integer depth = 1; depth <= BulbChain.MAX_DEPTH; depth++) {
+			BulbChain._children = [:]
+			for (ChainNode n in layer) {
+				if (getOperations() - BulbChain._t0 > BulbChain.OPS_CAP || BulbGreedy.budgetLeft() < 400000) break
+				BulbChain._expand(n)
+			}
+			// Exact kill checks on K' landings, strongest bound first, a few per depth
+			Array<ChainNode> kids = BulbChain._sorted()
+			Array<ChainNode> inK = []
+			for (ChainNode c in kids) {
+				if (BulbChain._kZone[c.vCell] && !tested[c.vCell]) push(inK, c)
+			}
+			inK = arraySort(inK, (ChainNode a, ChainNode b) -> integer {
+				real va = BulbChain._kVal[a.vCell] ?? 0.0
+				real vb = BulbChain._kVal[b.vCell] ?? 0.0
+				return va > vb ? -1 : (va < vb ? 1 : 0)
+			}) as Array<ChainNode>
+			integer exactHere = 0
+			for (ChainNode c in inK) {
+				if (exact >= BulbChain.MAX_EXACT || exactHere >= BulbChain.EXACT_PER_DEPTH || MapDamage.pointBudgetSpent()) break
+				exactHere++
+				tested[c.vCell] = true
+				exact++
+				Cell land = Board.cells[c.vCell]!
+				if (!MapTactical.killsAt(land, victim, null)) continue
+				real eff = MapTactical._effLife(victim, land, null)
+				real margin = MapDamage.getDamageBeforeEnemyAt(land, victim, null) / max(1.0, eff)
+				if (best == null || margin > bestMargin) {
+					best = c
+					bestMargin = margin
+				}
+			}
+			if (best != null) break
+			layer = []
+			for (ChainNode c in kids) {
+				if (count(layer) >= BulbChain.BEAM) break
+				if (c.tp < 3) continue
+				push(layer, c)
+			}
+			if (count(layer) == 0) break
+		}
+		if (best == null) return null
+		string desc = ""
+		for (ChainStep s in best!.steps) desc += " " + s.item.name + (s.launch >= 0 ? "(jump c" + s.launch + ">c" + s.from + ")" : "(c" + s.from + ")") + "@c" + s.aim + "->c" + s.land
+		debug("BULB chain v:" + victim.id + " margin=" + round(bestMargin * 100) / 100 + desc)
+		return best!.steps
+	}
+
+	// Children sorted by distance to K', then bound strength, TP and MP left
+	static Array<ChainNode> _sorted() {
+		Array<ChainNode> kids = mapValues(BulbChain._children) as Array<ChainNode>
+		return arraySort(kids, (ChainNode a, ChainNode b) -> integer {
+			integer da = BulbChain._distK[a.vCell] ?? 99
+			integer db = BulbChain._distK[b.vCell] ?? 99
+			if (da != db) return da - db
+			real va = BulbChain._kVal[a.vCell] ?? 0.0
+			real vb = BulbChain._kVal[b.vCell] ?? 0.0
+			if (va != vb) return va > vb ? -1 : 1
+			if (a.tp != b.tp) return b.tp - a.tp
+			return b.mp - a.mp
+		}) as Array<ChainNode>
+	}
+
+	static void _expand(ChainNode n) {
+		BulbChain._parent = n
+		// Walk reach from the bulb's cell
+		BulbChain._reach = [n.sCell: 0]
+		Array<Cell> layer = [Board.cells[n.sCell]!]
+		for (integer step = 1; step <= n.mp; step++) {
+			Array<Cell> next = []
+			for (Cell c in layer) {
+				for (Cell nb in c.neighbors) {
+					if (BulbChain._reach[nb.id] != null || !BulbChain._free(nb, n)) continue
+					BulbChain._reach[nb.id] = step
+					push(next, nb)
+				}
+			}
+			layer = next
+		}
+		// One jump (range 1-3, no LOS) from any walk cell, if a move still fits after it
+		BulbChain._jumpReach = [:]
+		if (n.jump && n.tp >= BulbChain._jump!.cost + 3) {
+			Map<integer, integer> src = [:]
+			Array<Cell> front = []
+			for (integer id : integer w in BulbChain._reach) {
+				src[id] = id
+				push(front, Board.cells[id]!)
+			}
+			integer jr = BulbChain._jump!.maxRange
+			for (integer step = 1; step <= jr; step++) {
+				Array<Cell> next = []
+				for (Cell c in front) {
+					integer launch = src[c.id]!
+					for (Array<integer> d in BulbChain.DIRS) {
+						Cell? nb = BulbChain._at(c.x + d[0], c.y + d[1])
+						if (nb == null || src[nb.id] != null) continue
+						src[nb.id] = launch
+						push(next, nb)
+						if (BulbChain._free(nb, n)) BulbChain._jumpReach[nb.id] = launch
+					}
+				}
+				front = next
+			}
+		}
+
+		Cell pc = Board.cells[n.vCell]!
+		integer px = pc.x
+		integer py = pc.y
+		boolean glove = n.gUses > 0 && BulbChain._glove != null && n.tp >= BulbChain._glove!.cost
+		boolean grapple = n.pUses > 0 && BulbChain._grapple != null && n.tp >= BulbChain._grapple!.cost
+		boolean inv = n.inv && n.tp >= BulbChain._inv!.cost
+		for (Array<integer> d in BulbChain.DIRS) {
+			integer dx = d[0]
+			integer dy = d[1]
+			if (glove || grapple) {
+				for (integer k = 1; k <= 7; k++) {
+					Cell? v = BulbChain._at(px + k * dx, py + k * dy)
+					if (!BulbChain._free(v, n)) break
+					// Push: caster 2+ cells behind the victim, landing within 8 of the caster
+					if (glove) {
+						for (integer b = 1; b <= 8 - k; b++) {
+							Cell? s = BulbChain._at(px - b * dx, py - b * dy)
+							if (s == null || s.isWall || (s.id != n.sCell && !BulbChain._free(s, n))) break
+							if (b >= 2) BulbChain._addMove(BulbChain._glove!, s!.id, v!.id, v!.id, s!.id)
+						}
+					}
+					// Pull: caster past the landing cell, victim within 8 of the caster
+					if (grapple) {
+						for (integer b = k + 1; b <= 8; b++) {
+							Cell? s = BulbChain._at(px + b * dx, py + b * dy)
+							if (s == null || s.isWall || (s.id != n.sCell && !BulbChain._free(s, n))) break
+							BulbChain._addMove(BulbChain._grapple!, s!.id, v!.id, v!.id, s!.id)
+						}
+					}
+				}
+			}
+			// Inversion: in-line cast cell, the victim takes it and we take the victim's cell
+			if (inv) {
+				for (integer k = 1; k <= BulbChain._inv!.maxRange; k++) {
+					Cell? s = BulbChain._at(px + k * dx, py + k * dy)
+					if (s == null || s.isWall || (s.id != n.sCell && !BulbChain._free(s, n))) break
+					if (k < BulbChain._inv!.minRange) continue
+					BulbChain._addMove(BulbChain._inv!, s!.id, n.vCell, s!.id, n.vCell)
+				}
+			}
+		}
+	}
+
+	static void _addMove(Item item, integer from, integer aim, integer land, integer selfEnd) {
+		ChainNode n = BulbChain._parent!
+		integer tpCost = item.cost
+		integer mpCost = 0
+		integer launch = -1
+		integer? w = BulbChain._reach[from]
+		if (w != null) {
+			mpCost = w
+		} else {
+			integer? j = BulbChain._jumpReach[from]
+			if (j == null) return;
+			launch = j
+			mpCost = BulbChain._reach[j]!
+			tpCost += BulbChain._jump!.cost
+		}
+		if (tpCost > n.tp || mpCost > n.mp) return;
+		integer tp = n.tp - tpCost
+		integer mp = n.mp - mpCost
+		ChainNode? old = BulbChain._children[land]
+		if (old != null && (old.tp > tp || (old.tp == tp && old.mp >= mp))) return;
+		Array<ChainStep> steps = clone(n.steps) as Array<ChainStep>
+		push(steps, ChainStep(item, launch, from, aim, land))
+		BulbChain._children[land] = ChainNode(land, item.id == CHIP_INVERSION ? n.vCell : selfEnd, tp, mp,
+			n.gUses - (item.id == CHIP_BOXING_GLOVE ? 1 : 0), n.pUses - (item.id == CHIP_GRAPPLE ? 1 : 0),
+			n.inv && item.id != CHIP_INVERSION, n.jump && launch < 0, steps)
+	}
+
+	/*
+	 * Play the steps with natives; stop at the first step that fails or lands elsewhere.
+	 * Returns the number of displacement chips cast (_complete: all landed as planned).
+	 */
+	static integer _play(Entity victim, Array<ChainStep> steps) {
+		integer done = 0
+		BulbChain._complete = false
+		for (ChainStep st in steps) {
+			if (st.launch >= 0) {
+				if (getCell() != st.launch) {
+					BulbChain._acted = true
+					moveTowardCell(st.launch)
+				}
+				BulbChain._acted = true
+				if (getCell() != st.launch || useChipOnCell(CHIP_JUMP, st.from) <= 0) {
+					debugW("BULB chain: jump to c" + st.from + " failed, at c" + getCell())
+					return done
+				}
+			} else if (getCell() != st.from) {
+				BulbChain._acted = true
+				moveTowardCell(st.from)
+			}
+			if (getCell() != st.from) {
+				debugW("BULB chain: could not reach c" + st.from + ", at c" + getCell())
+				return done
+			}
+			integer r = useChipOnCell(st.item.id, st.aim)
+			if (r <= 0) {
+				debugW("BULB chain: " + st.item.name + " on c" + st.aim + " failed: " + r)
+				return done
+			}
+			BulbChain._uses[st.item.id] = (BulbChain._uses[st.item.id] ?? 0) + 1
+			done++
+			if (getCell(victim.id) != st.land) {
+				debugW("BULB chain: victim at c" + getCell(victim.id) + ", expected c" + st.land)
+				return done
+			}
+		}
+		BulbChain._complete = true
+		return done
+	}
+}

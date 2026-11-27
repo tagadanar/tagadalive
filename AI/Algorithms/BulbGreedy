@@ -41,10 +41,23 @@ class BulbGreedy {
 		// Summon callbacks skip init(), so the puny lock plan is refreshed here instead
 		MapPosition.refreshPunyLock()
 		integer t4 = getOperations()
+		// Tactician bulb: a live displacement chain onto an allied kill cell (only when a killable
+		// enemy leek exists); the board changed, so refresh before the greedy loop
+		if (BulbChain.run()) {
+			Fight.updateForSummon()
+			Board.updateForSummon()
+			MapPosition._position = [:]
+			MapPosition._hash_position = [:]
+			MapPath.refresh()
+			Fight.self.init()
+		}
+		integer chainOps = getOperations() - t4
 		// MapAction.refresh() - skipped: BulbGreedy doesn't use action pool
 		AI.getCombo().play()
 		integer t5 = getOperations()
-		ExplorerConfig.lastBulbOps[Fight.self.id] = t5 - t0
+		// A bulb turn starting near 0 ops has its own counter (generator BulbAI): the chain does not
+		// come out of the owner's budget, so keep it out of the owner's bulb reserve
+		ExplorerConfig.lastBulbOps[Fight.self.id] = t5 - t0 - (t0 < 100000 ? chainOps : 0)
 
 		// Log operation costs per step
 		debug("BULB_OPS>total=" + Benchmark.format(t5 - t0) +
@@ -308,6 +321,9 @@ class BulbGreedy {
 
 				// Skip invincible targets and Fennel puzzle entities
 				if (target.isInvincible || BossFennel.shouldNotTarget(target)) continue
+
+				// The chain's victim stays on its kill cell (BulbChain)
+				if (BulbChain.isLocked(target) && (item.id == CHIP_GRAPPLE || item.id == CHIP_BOXING_GLOVE || item.id == CHIP_INVERSION)) continue
 
 				// Find closest reachable cell to use item on target
 				Cell? useCell = BulbGreedy.getClosestUseCell(item, target.cell, reachableCells, currentMP)
