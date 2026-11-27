@@ -282,8 +282,9 @@ class Damages {
 							tmp = tmp * ratioDmg! * critFactor * (1 - effectiveRel / 100) - absShield
 							if (tmp > 0) itemDmg += tmp
 						}
-						else if (ef.type == EFFECT_LIFE_DAMAGE) {
-							// Life damage: sourceLife * (avg%/100) * (1+pwr/100), then shields
+						else if (ef.type == EFFECT_LIFE_DAMAGE && !ef.modifCaster) {
+							// Life damage: sourceLife * (avg%/100) * (1+pwr/100), then shields.
+							// The ON_CASTER half (punishment's 75%) is the caster's own price, not danger.
 							real tmp = eHP * (ef.avgmax / 100) * (1 + e.pwr / 100)
 							tmp = tmp * ratioDmg! * critFactor * (1 - effectiveRel / 100) - absShield
 							if (tmp > 0) itemDmg += tmp
@@ -472,7 +473,7 @@ class Damages {
 				tmp = tmp * ratioDmg * (1 - eTarget.getCurrentRel(conseq) / 100) - eTarget.getCurrentAbs(conseq)
 				if (tmp > 0) dmg += tmp
 			}
-			else if (e.type == EFFECT_LIFE_DAMAGE) {
+			else if (e.type == EFFECT_LIFE_DAMAGE && !e.modifCaster) {
 				// Life damage: sourceLife * (avg%/100) * (1+pwr/100), then shields
 				real tmp = eSource.getCurrentHP(conseq) * (e.avgmax / 100) * (1 + eSource.pwr / 100)
 				tmp = tmp * ratioDmg * (1 - eTarget.getCurrentRel(conseq) / 100) - eTarget.getCurrentAbs(conseq)
