@@ -11,6 +11,10 @@
  * └─────────────────────────────────────────────────────────────────────────┘
  */
 class Position extends Danger {
+	// B: a scratch (under the ignore ratio) is ignored only when every enemy hitting the cell
+	// spends at least this share of its MP to do it (fight 55027571: 2 of 4 MP, 40 HP a cycle)
+	static final boolean SCRATCH_NEEDS_EXPOSURE = false
+	static final real SCRATCH_EXPOSED_MP_RATIO = 0.75
 	// Score components (for debugging/tuning)
 	real proximityScore = 0.0     // penalty for nearby enemies
 	real gravityScore = 0.0       // attraction/repulsion to gravity targets
@@ -37,6 +41,7 @@ class Position extends Danger {
 		this.tpShackle = danger.tpShackle
 		this.mpShackle = danger.mpShackle
 		this.shackleScore = danger.shackleScore
+		this.exposesEnemy = danger.exposesEnemy
 	}
 
 	/*
@@ -92,7 +97,8 @@ class Position extends Danger {
 
 		// Ignore small damage (scratches) - bulbs tolerate more (80%) than leeks (10%)
 		// Cancel the score penalty but keep dmg visible for debugging
-		if (totalDmg < currentLife * ScoringConfig.getIgnoreDangerRatio(Fight.self)) {
+		if (totalDmg < currentLife * ScoringConfig.getIgnoreDangerRatio(Fight.self)
+			&& (!Position.SCRATCH_NEEDS_EXPOSURE || Fight.self.isBulb || this.exposesEnemy)) {
 			this.score += totalDmg  // cancel the -totalDmg penalty
 			return
 		}

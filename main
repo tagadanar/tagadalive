@@ -45,6 +45,9 @@ BossPotiMalef.shareSays()
 // Dalton brothers: themed say with leftover TP
 BossDalton.sayMaybe()
 
+// Warmup the enemies' target-cell cache (next turns' MapDanger) with the remaining budget
+if (MapDanger.WARMUP) MapDanger.warmupTargetCache()
+
 // Warmup teleport destination cache using remaining operation budget
 // Skip if bulbs alive — let the last bulb do it instead
 if (!MapPath._teleportCacheComplete && MapPath._teleportMaxRange > 0

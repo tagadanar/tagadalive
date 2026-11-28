@@ -13,6 +13,7 @@ class Danger {
 	real tpShackle = 0.0   // TP the enemies can shackle on self before its next turn (capped at self's TP)
 	real mpShackle = 0.0   // MP idem
 	real shackleScore = 0.0  // its price, already in score (see addShackle)
+	boolean exposesEnemy = true  // every enemy hitting here spends most of its MP (Damages, B)
 	string combo
 	real score
 

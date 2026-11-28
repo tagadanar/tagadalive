@@ -97,6 +97,11 @@ class Entity {
 	integer manumissionCD = 6    // CHIP_MANUMISSION cooldown (6 = no manumission chip, 0-5 = current cd)
 	integer nextManumission = 6  // Turns until entity can self-manumission (0-6, set by MapDanger)
 	integer adrenalineCD = 8     // CHIP_ADRENALINE cooldown (8 = no adrenaline chip, 0-7 = current cd)
+	// Strength buff this enemy can cast on itself before attacking (Fight.projectSelfStrBuffs,
+	// read by Damages.computeDanger when ENEMY_SELF_STR). 0 = none worth casting.
+	integer castStrGain = 0
+	integer castStrCost = 0
+	integer minDmgCost = 0       // cheapest damage item it carries (the buff must leave TP for one)
 	integer jumpCD = 4           // CHIP_JUMP cooldown (4 = no jump chip, 0-3 = current cd)
 	Item? jumpItem = null        // CHIP_JUMP item reference (for minRange/maxRange access)
 	integer teleportCD = 11      // CHIP_TELEPORTATION cooldown (11 = no chip, 0-10 = current cd)

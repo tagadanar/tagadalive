@@ -2,6 +2,8 @@
  *  Ensemble de méthodes et d'algorithmes permettant de calculer le Danger et les maps de dommages
  */
 class MapDanger {
+	// A1: spend the ops a turn leaves unused filling the target-cell cache for the enemies' items
+	static final boolean WARMUP = false
 	// cache du danger estimé sur la case, reset à chaque tour, pour la v1 du danger, sera amener à évoluer quand on améliorera la map
 	static Map<Cell, Danger> _danger = [:] // [cell:danger]
 	static Map<integer, Map<Cell, Danger>> _hash_danger = [:] // [consequences.hash:[cell:danger]]
@@ -620,6 +622,29 @@ class MapDanger {
 				if (best == 0) break
 			}
 			setResult(target, best)
+		}
+	}
+
+	/*
+	 * End-of-turn warmup of _cache_item_targetableCells (depends only on the map, kept all fight):
+	 * a cold item costs 200-450k on 1 core and truncates MapDanger on turns 2-4, a warm one 5-60k.
+	 * Pass 1: each enemy item from the cells it reaches now; pass 2: from twice its MP (where it
+	 * can stand next turn). O(enemies x items x cells), budget checked before each cell.
+	 */
+	static void warmupTargetCache() {
+		integer limit = getMaxOperations() - 150000 - round(Benchmark.lastDisplayOps * 1.5)
+		for (integer pass = 1; pass <= 2; pass++) {
+			for (Entity e in Fight.getEnemiesAlive()) {
+				integer reach = e.mp * pass
+				Map<Cell, integer> cells = pass == 1 ? e.reachableCells : MapPath.getCachedReachableCells(e.cell, reach, e.cellsToIgnore)
+				for (Item item in e.offensiveItems) {
+					for (Cell cell : integer dist in cells) {
+						if (dist > reach) break
+						if (getOperations() > limit) return;
+						MapDanger.getCachedTargetableCells(item, cell)
+					}
+				}
+			}
 		}
 	}
 

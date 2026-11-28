@@ -108,6 +108,7 @@ class Fight {
 		}
 		Fight.indexEffects()
 		Fight.projectSummonerBuffs()
+		if (Damages.ENEMY_SELF_STR) Fight.projectSelfStrBuffs()
 
 		// Compute Liberation, Antidote, Inversion, movement chips, and summon availability
 		liberationReady = false
@@ -272,6 +273,7 @@ class Fight {
 		}
 		Fight.indexEffects()
 		Fight.projectSummonerBuffs()
+		if (Damages.ENEMY_SELF_STR) Fight.projectSelfStrBuffs()
 
 		// Ready-flags were computed from the summoner's items during its turn;
 		// bulbs carry no antidote, and a stale true here disables COVID spread
@@ -363,6 +365,48 @@ class Fight {
 				if (stat == EFFECT_BUFF_TP || stat == EFFECT_RAW_BUFF_TP) best!.tp += gain
 				else if (stat == EFFECT_BUFF_MP || stat == EFFECT_RAW_BUFF_MP) best!.mp += gain
 				else best!.str += gain
+			}
+		}
+	}
+
+	/*
+	 * An enemy holding a strength buff it can cast on itself (protein, steroid...) casts it
+	 * before it attacks: fight 55027571, protein doubled each ice and the danger map saw half.
+	 * Records the best one that pays for its TP: damage ~ (1 + str/100) x TP spent, so the
+	 * buff is kept only when (1 + (str+gain)/100) x (tp - cost) > (1 + str/100) x tp.
+	 * Damages charges the TP and adds the gain. Skips a buff of the same item still active.
+	 * O(enemies x items), getCooldown only on str-buff chips.
+	 */
+	static void projectSelfStrBuffs() {
+		// Solo only: in team/farmer fights the A/B leaned negative (fields stay 0 -> no effect)
+		if (getFightType() != FIGHT_TYPE_SOLO) return;
+		for (Entity e in Fight.getEnemiesAlive()) {
+			e.castStrGain = 0
+			e.castStrCost = 0
+			integer minCost = 1000
+			for (Item item in e.items) {
+				if (item.isDamage && item.cost < minCost) minCost = item.cost
+			}
+			e.minDmgCost = minCost
+			if (minCost >= 1000) continue
+			real bestValue = (1 + e.str / 100.0) * e.tp
+			for (Item item in e.items) {
+				if (item.minRange > 0 || item.cost + minCost > e.tp) continue
+				integer gain = 0
+				for (ItemEffect ef in item.effects) {
+					if (!ef.targetType.onCaster) continue
+					if (ef.type == EFFECT_BUFF_STRENGTH) gain = EffectCalc.scaledBuff(ef.avg, e.snc, 1.0)
+					else if (ef.type == EFFECT_RAW_BUFF_STRENGTH) gain = EffectCalc.rawBuff(ef.avg, 1.0)
+					else continue
+					break
+				}
+				if (gain <= 0 || e.items_effectOverTime[item] != null) continue
+				if (item.haveCD && getCooldown(item.id, e.id)! > 1) continue
+				real value = (1 + (e.str + gain) / 100.0) * (e.tp - item.cost)
+				if (value <= bestValue) continue
+				bestValue = value
+				e.castStrGain = gain
+				e.castStrCost = item.cost
 			}
 		}
 	}

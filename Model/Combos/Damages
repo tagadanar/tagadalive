@@ -1,4 +1,6 @@
 class Damages {
+	// C: an enemy casts the strength buff it holds before attacking (Fight.projectSelfStrBuffs)
+	static final boolean ENEMY_SELF_STR = true
 	// Cached shields expiring when each caster plays (turns == 1). Depends only on
 	// Fight.self.effects (turn-start state), so it is computed once per turn AND per
 	// playing entity: a bulb plays in the same turn as its summoner, with its own shields.
@@ -42,6 +44,8 @@ class Damages {
 		real tpShkTurns = 0.0  // the same x mitigated duration (what the shackle costs over its life)
 		real mpShkTurns = 0.0
 		string str = ""
+		// B: false once an enemy hits this cell keeping most of its MP (it is not exposed)
+		boolean exposesEnemy = true
 
 		// Track HP state for heal capping
 		real currentLife = Fight.self.getCurrentHP(consequences)
@@ -138,6 +142,12 @@ class Damages {
 
 				// Entity stats are constant across e's item loop (consequences is only read)
 				integer eStr = e.getCurrentStr(consequences)
+				if (Damages.ENEMY_SELF_STR && e.castStrGain > 0 && tpLeft >= e.castStrCost + e.minDmgCost) {
+					eStr += e.castStrGain
+					tpLeft -= e.castStrCost
+				}
+				// B: MP the enemy keeps below this is a hit it pays for with its exposure
+				integer exposedMp = max(1, ceil(Position.SCRATCH_EXPOSED_MP_RATIO * e.mp))
 				integer eHP = e.getCurrentHP(consequences)
 				integer eMgc = e.getCurrentMgc(consequences)
 				// Amputated by this combo: no weapon on its turn, its TP goes to its chips
@@ -308,6 +318,16 @@ class Damages {
 						}
 					}
 
+					// B: any item that damages this cell for less than most of the enemy's MP makes the
+					// hit cheap, whether or not the TP fill below spends on it (fight 55027571: three
+					// pistols from 3 MP filled the TP, the ice that hit came from 2). AOE splash = 0 MP.
+					if (Position.SCRATCH_NEEDS_EXPOSURE && exposesEnemy && (itemDmg > 0 || itemPsn > 0)) {
+						integer? needMp = mpMap![cell]
+						if (needMp == null && needsJump) needMp = jumpMap![cell]
+						if (needMp == null && needsTeleport) needMp = teleportMap![cell]
+						if ((needMp ?? 0) < exposedMp) exposesEnemy = false
+					}
+
 					if (itemDmg > 0 || itemPsn > 0 || itemTp > 0 || itemMp > 0) {
 						integer uses = 0
 						while (item.cost <= tpLeft && uses < item.maxUse) {
@@ -454,6 +474,7 @@ class Damages {
 		if (psnDmg < 0) psnDmg = 0
 
 		Danger danger = Danger(cell, dmg, psnDmg, str, consequences)
+		danger.exposesEnemy = exposesEnemy
 		danger.addShackle(tpShk, tpShkTurns, mpShk, mpShkTurns)
 		return danger
 	}
