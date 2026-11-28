@@ -325,6 +325,13 @@ class Damages {
 						integer? needMp = mpMap![cell]
 						if (needMp == null && needsJump) needMp = jumpMap![cell]
 						if (needMp == null && needsTeleport) needMp = teleportMap![cell]
+						// AOE splash: the enemy walks to the cheapest cell whose area covers us
+						if (needMp == null && item.isAOE) {
+							for (Cell src in cell.getAreaCells(item.area)) {
+								integer? srcMp = mpMap![src]
+								if (srcMp != null && (needMp == null || srcMp < needMp)) needMp = srcMp
+							}
+						}
 						if ((needMp ?? 0) < exposedMp) exposesEnemy = false
 					}
 

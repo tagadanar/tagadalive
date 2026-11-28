@@ -632,6 +632,7 @@ class MapDanger {
 	 * can stand next turn). O(enemies x items x cells), budget checked before each cell.
 	 */
 	static void warmupTargetCache() {
+		// Same margin as the teleport warmup: the turn's actions are played, ops left are free
 		integer limit = getMaxOperations() - 150000 - round(Benchmark.lastDisplayOps * 1.5)
 		for (integer pass = 1; pass <= 2; pass++) {
 			for (Entity e in Fight.getEnemiesAlive()) {

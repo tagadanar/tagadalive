@@ -16,6 +16,8 @@ class Fight {
 	static Entity self
 	static Cell selfCell = Cell(Cell.SELF_CAST_ID)
 	static boolean isBattleRoyale
+	// The enemy side is a lone leek (solo, Xv1, battle royale, chest hunt): gates C and B
+	static boolean loneEnemy = true
 	// Liberation availability for combo detection (computed in refresh)
 	static boolean liberationReady = false
 	static Item? liberationItem = null
@@ -108,6 +110,7 @@ class Fight {
 		}
 		Fight.indexEffects()
 		Fight.projectSummonerBuffs()
+		Fight.computeLoneEnemy()
 		if (Damages.ENEMY_SELF_STR) Fight.projectSelfStrBuffs()
 
 		// Compute Liberation, Antidote, Inversion, movement chips, and summon availability
@@ -273,6 +276,7 @@ class Fight {
 		}
 		Fight.indexEffects()
 		Fight.projectSummonerBuffs()
+		Fight.computeLoneEnemy()
 		if (Damages.ENEMY_SELF_STR) Fight.projectSelfStrBuffs()
 
 		// Ready-flags were computed from the summoner's items during its turn;
@@ -377,12 +381,24 @@ class Fight {
 	 * Damages charges the TP and adds the gain. Skips a buff of the same item still active.
 	 * O(enemies x items), getCooldown only on str-buff chips.
 	 */
+	static void computeLoneEnemy() {
+		// Free-for-alls (battle royale, chest hunt): every leek is its own team
+		Fight.loneEnemy = Fight.isBattleRoyale || getFightType() == FIGHT_TYPE_CHEST_HUNT
+		if (Fight.loneEnemy) return;
+		integer enemyLeeks = 0
+		for (Entity e in Fight.getEnemiesAlive()) {
+			if (e.entityType == ENTITY_LEEK) enemyLeeks++
+		}
+		Fight.loneEnemy = enemyLeeks <= 1
+	}
+
 	static void projectSelfStrBuffs() {
-		// Solo only: in team/farmer fights the A/B leaned negative (fields stay 0 -> no effect)
-		if (getFightType() != FIGHT_TYPE_SOLO) return;
+		// Only against a lone enemy leek (Fight.loneEnemy): in team fights the A/B leaned
+		// negative. Otherwise the fields stay 0 -> no effect.
 		for (Entity e in Fight.getEnemiesAlive()) {
 			e.castStrGain = 0
 			e.castStrCost = 0
+			if (!Fight.loneEnemy) continue
 			integer minCost = 1000
 			for (Item item in e.items) {
 				if (item.isDamage && item.cost < minCost) minCost = item.cost
