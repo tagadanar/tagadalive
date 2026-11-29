@@ -2,7 +2,7 @@
 
 Improvements, refactoring, and cleanup for the LeekScript combat AI.
 
-**Last Cleaned**: 2026-09-15 (design review + game v3.00 mechanics added)
+**Last Cleaned**: 2026-11-29 (maintenance pass: MCTS/BeamSearch/Hybrid and dead code removed, open bugs filed below)
 
 ---
 
@@ -198,9 +198,6 @@ not heal/regeneration/vampirism chips or allied healers. A healer survives and w
 - `Danger.addShackle` and `computeDanger` assume the enemy uses shackles only with leftover TP.
 
 ### D10. Code health
-- `MCTS`, `BeamSearch`, `Hybrid` are dead paths still included by `auto` (compile cost, budget of
-  `ExplorerConfig` constants duplicated: `SAFETY_BUFFER`). Recommendation: drop from `auto`,
-  keep files until the nn line is decided.
 - LeekScript-level tests are thin; the real harness is pool positions + `poolscen`. Recommendation:
   a "decision regression" list of recorded positions with expected properties (kills a leek at
   X HP, never ends adjacent to Y) run by `localfight` resume injection.
@@ -208,19 +205,33 @@ not heal/regeneration/vampirism chips or allied healers. A healer survives and w
 
 ---
 
-## Quick Wins (Low Risk)
+## Open bugs (maintenance review 2026-11-29, not fixed: each needs its own fix + bench)
 
-- [ ] **Remove `AI.getModeName()`** — `AI/AI:25`, never called
-- [ ] **Remove `MCTSNode.getBestChildByValue()`** — `MCTS:145`, never called
-- [ ] **Fix `/tatic` typo line** — `Controlers/Board:5`, commented-out variable
-- [ ] **Remove commented Jump include** — `auto`, references non-existent `Model/Combos/Jump`
-- [ ] **Extract life ratio constants in ScoringModifiers** — magic numbers (10/5 ally, 15/10 enemy) hardcoded
+Ids refer to the local review notes (`.cache/maintenance_2026-11-29/review/*.md` in tagadai).
+- [ ] **Team fights blow the op budget at 22 cores**: `too_much_ops` in MapDanger -> Damages, called from
+  MapPosition inside ComboBuilder (team panel m3, seed 7001); the rest of the turn is lost.
+- [ ] **ALG-14** `actionKey` collision: a self-cast of chip A and a summon of chip A+1 from cell 312 share a key.
+- [ ] **ALG-15** the "+B" ally combo can return nothing and buys MP for the farthest action.
+- [ ] **MAP-9** `_checkLOS` compares nullable objects, so entities never block LOS in the tactical pools.
+- [ ] **MAP-10** the repotting kill filter is a stub (MapHop has the real one).
+- [ ] **MAP-20** `cellsXY[x]!` unwrap at the map edge. **MAP-23** post-move pools skip the `dist <= mp` check.
+- [ ] **CMB-4/5/6/14/15** the snapshot path drifts from Consequences (shackle lock bonus, Nasu chest kill, poison
+  bookkeeping, overkill rule, caster AoE ratio). Structural fix: one body per effect for both paths (CMB-7/9).
+- [ ] **CORE-28** laser LOS is given our cell id instead of an entity id (our own cell blocks the line).
+- [ ] **CORE-29** BulbSimulator never expands multi-use chips. **CORE-30** LINE launch type returns the target
+  twice at minRange 0. **CORE-31** the reachability cache survives boss actions. **CORE-32** null target in
+  `getItemTargets`. **CORE-33** the snapshot path skips the invincible filter. **CORE-34** PendingResurrect clones
+  share one entity.
+- [ ] Scoring (HiddenKnowledges, private): 4 findings, see the review notes.
+- [ ] Tooling: the `combo_ai` probe (`src/tuning/probes.py`) cannot materialize: its Consequences anchor is gone.
 
-## Consolidation (Medium Risk)
+## Op-moving cleanups (deferred: they change op counts, so decisions can shift; A/B first)
 
-- [ ] **Extract `shouldStop()` to a shared service** — identical op-budget check in MCTS, BeamSearch, ComboExplorer
-- [ ] **Consolidate `Hybrid.runMCTSFull`/`runBeamFull`** — 95% identical, only the algorithm call differs
-- [ ] **Centralize `SAFETY_BUFFER` constants** — duplicated in MCTS:167 and BeamSearch:133; move to ExplorerConfig
+- [ ] Write-only state and unused per-turn work: 4 unread MapAction indexes (hot), `rawEnemyDamage` (hot), a
+  hoist in `computeDanger` (hot), `Stats` ids `final` (284 reads), debug lines not gated by `DEBUG_VERBOSE`.
+- [ ] Merges that add a call: `getPostMovePool`/`getPostSwapPool` (150 lines duplicated), one body per effect.
+- Method: lift the absolute op caps (`MapDamage.POINT_OPS_BUDGET`, route-finder 50k, BulbChain cap) in both
+  trees before any high-budget identity check, then one pre-registered bench for the whole batch.
 
 ## Performance (Medium-High Risk)
 

@@ -11,39 +11,25 @@ topic sur le forum : https://leekwars.com/forum/category-6/topic-10261
 
 ```
 tagadalive/
-├── main                  # Point d'entrée, sélection du mode algorithme
+├── main                  # Point d'entrée (fixe AI.mode, lance le tour)
 ├── auto                  # Agrégateur d'includes
 ├── AI/
-│   ├── AI                # Façade et dispatcher de mode
-│   ├── Algorithms/       # Algorithmes de recherche
-│   │   ├── PTS           # Priority Target Simulation (greedy)
-│   │   ├── MCTS          # Monte Carlo Tree Search
-│   │   ├── BeamSearch    # Recherche en faisceau
-│   │   ├── UnifiedMCTS   # MCTS unifié (cellules au 1er niveau) [DEFAULT]
-│   │   └── Hybrid        # Modes hybrides (combinaisons)
-│   ├── Scoring           # Système de scoring
-│   ├── ScoringConfig     # Constantes ML-tunable
-│   └── BattleState       # État de la bataille
-├── Model/                # Entity, Item, Cell, Combo, Action, Consequences
-├── Controlers/           # Fight, Board, Maps (Path, Danger, Position, Action)
-├── Services/             # Damages, Targets, Benchmark
+│   ├── AI                # Façade du tour
+│   └── Algorithms/       # ComboExplorer (recherche multi-phase), ActionKnapsack (DP sur les PT),
+│                         # ComboBuilder, BulbGreedy / BulbChain (tours des bulbes)
+├── Model/                # Entity, Item, Cell, Combo, Action, Consequences, Summons, Tactical
+├── Controlers/           # Fight, Board, BattleState, Items, Targets, EffectCache, Maps/ (Danger, Position, Action…)
+├── Services/             # Benchmark (profiler, ligne affichée par les scripts tampermonkey)
+├── HiddenKnowledges/     # Scoring (dépôt privé ; valeurs neutres dans ce dépôt public)
+├── TESTS/                # Tests LeekScript (mainTest)
 └── tampermonkey/         # Scripts de visualisation (voir README dédié)
 ```
 
-## Modes d'algorithme
+## Recherche
 
-Configurable dans `main` via `AI.mode = AI.MODE_*` :
-
-| Mode | Description |
-|------|-------------|
-| `MODE_PTS` | Greedy target-first |
-| `MODE_MCTS` | Tree search avec UCB1 |
-| `MODE_BEAM` | Multi-path beam search |
-| `MODE_HYBRID` | PTS → MCTS sur 1 cellule |
-| `MODE_HYBRID_GUIDED` | PTS guide MCTS (recommandé) |
-| `MODE_HYBRID_BEAM` | PTS guide BeamSearch |
-
-**Mode par défaut** : `HYBRID_GUIDED`
+`ComboExplorer` est le seul algorithme : des phases fixes (Stay, SAFE, T, I, R, A, P, AP, PIP, 1, 2, 3)
+tronquées par le budget d'opérations du tour. MCTS, BeamSearch et Hybrid ont été supprimés le
+2026-11-29 (récupérables depuis l'historique git).
 
 Voir [docs/ALGORITHMS.md](../docs/ALGORITHMS.md) pour la documentation détaillée.
 
