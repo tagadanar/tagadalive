@@ -28,6 +28,7 @@ class Item {
 	boolean isTeleportOrSwap = false // EFFECT_TELEPORT / EFFECT_INVERT: refused while the caster is Dense
 	boolean isOffensive = false  // Can deal damage/debuff to enemies (O(1) check)
 	boolean isDamage = false     // Has EFFECT_DAMAGE or EFFECT_LIFE_DAMAGE
+	boolean isShieldOnly = false // Every effect is a shield (absolute/relative, raw or not)
 	boolean hasAllyKill = false  // Has EFFECT_KILL targeting own summons (burning)
 	boolean worksOnInvincible = false  // Shackle items work on invincible targets
 
@@ -312,6 +313,14 @@ class Item {
 				e.type == EFFECT_SHACKLE_TP ||
 				e.type == EFFECT_SHACKLE_MP) {
 				this.worksOnInvincible = true
+			}
+		}
+		this.isShieldOnly = count(this.effects) > 0
+		for (ItemEffect e in this.effects) {
+			if (e.type != EFFECT_ABSOLUTE_SHIELD && e.type != EFFECT_RELATIVE_SHIELD &&
+				e.type != EFFECT_RAW_ABSOLUTE_SHIELD && e.type != EFFECT_RAW_RELATIVE_SHIELD) {
+				this.isShieldOnly = false
+				break
 			}
 		}
 

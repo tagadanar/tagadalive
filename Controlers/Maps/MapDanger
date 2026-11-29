@@ -4,6 +4,10 @@
 class MapDanger {
 	// A1: spend the ops a turn leaves unused filling the target-cell cache for the enemies' items
 	static final boolean WARMUP = false
+	// Every enemy damage item got its coverage map this turn (the budget did not cut Phase 1/2)
+	static boolean _enemyMapComplete = false
+	static integer _threatTurn = -1
+	static boolean? _selfReachThreat = null // selfReachThreatened() cache, reset by refresh()
 	// cache du danger estimé sur la case, reset à chaque tour, pour la v1 du danger, sera amener à évoluer quand on améliorera la map
 	static Map<Cell, Danger> _danger = [:] // [cell:danger]
 	static Map<integer, Map<Cell, Danger>> _hash_danger = [:] // [consequences.hash:[cell:danger]]
@@ -57,6 +61,9 @@ class MapDanger {
 		// Reset caches (danger, support, and ally damage)
 		_dangerStats = [:]
 		_dmgItemCount = [:]
+		_enemyMapComplete = false
+		_selfReachThreat = null
+		_threatTurn = getTurn()
 		_danger = [:]
 		_hash_danger = [:]
 		_map_entity_item_danger = [:]
@@ -118,6 +125,7 @@ class MapDanger {
 			MapDanger._processEnemyRound(enemies, 0)
 			enemyRound = 1
 		}
+		_enemyMapComplete = enemyRound >= maxEnemyItems
 		if(maxAllySupport > 0){
 			MapSupport.processRound(0)
 			allySupportRound = 1
@@ -167,6 +175,7 @@ class MapDanger {
 		for(integer i = 1; i < maxEnemyItems; i++){
 			MapDanger._processEnemyRound(enemies, i)
 			enemyRound = i + 1
+			_enemyMapComplete = enemyRound >= maxEnemyItems
 
 			if(getOperations() > dangerBudget){
 				MapDanger._logEarlyExit("Phase2", enemyRound, maxEnemyItems, allySupportRound, maxAllySupport, allyDamageRound, maxAllyDamage, enemies)
@@ -335,6 +344,33 @@ class MapDanger {
 	 */
 	static Danger getCellDanger(Cell cell){
 		return MapDanger.getCellDanger(cell, null)
+	}
+
+	/*
+	 * Can an enemy damage item hit a cell we can reach this turn (walk or jump), shields ignored?
+	 * Unknown counts as threatened: danger map cut by the budget, refresh() not run this turn,
+	 * or our own teleport ready. O(enemies x damage items x reachable cells), first hit exits,
+	 * computed once per turn.
+	 */
+	static boolean selfReachThreatened() {
+		if (_threatTurn != getTurn() || !_enemyMapComplete) return true
+		if (_selfReachThreat != null) return _selfReachThreat!
+		boolean threat = Fight.self.teleportCD <= 0 && Fight.self.teleportItem != null
+		Map<Cell, integer> reach = Fight.self.reachableCellsJump
+		for (Entity e : Map<Item, Map<Cell, real>> itemMaps in _map_entity_item_danger) {
+			if (threat) break
+			for (Item item : Map<Cell, real> cells in itemMaps) {
+				if (!item.isDamage) continue
+				if (cells[Fight.selfCell] != null) { threat = true; break }
+				for (Cell c : integer dist in reach) {
+					if (cells[c] != null) { threat = true; break }
+				}
+				if (threat) break
+			}
+		}
+		if (!threat) debug(Fight.self + " T" + getTurn() + " no reachable cell threatened: self shields held")
+		_selfReachThreat = threat
+		return threat
 	}
 		
 	/*
