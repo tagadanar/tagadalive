@@ -6,10 +6,8 @@ global testCells = []
  * Initialise un tableau de cellules correspondant à la map
  */
 function initCells() {
-	for (var i = 0; i < 613; i++) {
-		testCells[i] = new Cell(i)
-	}
-	for(var cell in testCells) cell.init()
+	// The board's own cells (Board.init() built and initialised them)
+	for (var i = 0; i < 613; i++) push(testCells, Board.cells[i])
 }
 
 /*
@@ -19,7 +17,7 @@ function testCellWith1Neighbors() {
 	var expected = [0, 17, 595, 612];
 	var result = []
 	for (var i = 0; i < 613; i++) {
-		if (count(testCells[i].neighborsObstacles) == 1) {
+		if (setSize(testCells[i].neighborsObstacles) == 1) {
 			push(result, i);
 		}
 	}
@@ -39,7 +37,7 @@ function testCellWith2Neighbors() {
 
 	var result = []
 	for (var i = 0; i < 613; i++) {
-		if (count(testCells[i].neighborsObstacles) == 2) {
+		if (setSize(testCells[i].neighborsObstacles) == 2) {
 			push(result, i);
 		}
 	}
@@ -85,7 +83,7 @@ function testCellWith4Neighbors() {
 
 	var result = []
 	for (var i = 0; i < 613; i++) {
-		if (count(testCells[i].neighborsObstacles) == 4) {
+		if (setSize(testCells[i].neighborsObstacles) == 4) {
 			push(result, i);
 		}
 	}

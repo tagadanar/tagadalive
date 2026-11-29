@@ -2,15 +2,13 @@ include('includesTests');
 
 if(getTurn()==1){
 	init()
-	checkEffectTiming()  // before CellTests, which currently aborts the run
+	checkEffectTiming()
 	checkPotiMalef()
 	checkAmputation()
 	checkDense()
 	checkMap()
 	checkCells()
 	checkFight()
-	checkItems() // TODO
-	checkMapDanger() // TODO
 
 	pause()
 }

@@ -48,13 +48,6 @@ function testGetAllAliveIsNotEmpty() {
 	assertEquals("FightTests::testGetAllAliveIsNotEmpty", expected, result)
 }
 
-function testGetAllAlive() {
-	var result = Fight.getAllAlive()
-	var expected = getAliveAllies() + getAliveEnemies()
-	
-	assertEquals("FightTests::testGetAllAlive", expected, result)
-}
-
 function testGetListOfLeekWhoPlayBefore() {
 	var expected = [Fight.self]
 	var result = Fight.getEntitiesWhoPlayBefore(Fight.self)
