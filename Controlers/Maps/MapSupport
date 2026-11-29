@@ -81,18 +81,6 @@ class MapSupport {
 	}
 
 	/*
-	 * Standalone refresh (for testing or when not using interleaved mode).
-	 * In production, MapDanger.refresh() orchestrates both maps.
-	 */
-	static void refresh() {
-		MapSupport.resetCaches()
-		integer maxItems = MapSupport.collectAllies()
-		for (integer i = 0; i < maxItems; i++) {
-			MapSupport.processRound(i)
-		}
-	}
-
-	/*
 	 * Pour les cellules accessibles par l'allié, initialise un tableau contenant les cases qu'il peut cibler avec l'item
 	 * @info Ignore les entités dans la LOS (comme MapDanger.getEnemiesDmgMap)
 	 * @param ally Entity allié
@@ -132,7 +120,7 @@ class MapSupport {
 	/*
 	 * Calcule le support potentiel d'une Cell, version sans Conséquences
 	 * @param cell la case sur laquelle on veut le support potentiel
-	 * @return HealPotential (TODO: rename to SupportPotential)
+	 * @return HealPotential
 	 */
 	static HealPotential getCellSupport(Cell cell) {
 		return MapSupport.getCellSupport(cell, null)
@@ -142,7 +130,7 @@ class MapSupport {
 	 * Renvoie le cache du support potentiel d'une Cell, le calcule si pas déjà calculé
 	 * @param cell Cellule sur laquelle le support va être calculé
 	 * @param consequences Consequences qui contient les altérations de la série d'action précédente
-	 * @return un objet HealPotential (TODO: rename to SupportPotential)
+	 * @return un objet HealPotential
 	 */
 	static HealPotential getCellSupport(Cell cell, Consequences? consequences) {
 		if (consequences && consequences.isAlteringDanger) {
@@ -169,7 +157,7 @@ class MapSupport {
 	 * Pour chaque allié vivant, somme le support (heal + shields) de leurs items en fonction des TP et cooldowns
 	 * @param cell Cellule sur laquelle le support va être calculé
 	 * @param consequences Consequences qui contient les altérations
-	 * @return un objet HealPotential (TODO: rename to SupportPotential)
+	 * @return un objet HealPotential
 	 */
 	static HealPotential computeSupport(Cell cell, Consequences? consequences) {
 		real totalSupport = 0.0

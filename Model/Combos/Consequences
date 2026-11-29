@@ -106,7 +106,7 @@ class Consequences {
 	// ════════════════════════════════════════════════════════════════════════
 
 	/*
-	 * Empty constructor for MCTS root node (no previous actions)
+	 * Empty constructor for a root state (no previous actions)
 	 */
 	constructor() {
 		this.currentCell = Fight.self.cell
@@ -755,8 +755,10 @@ class Consequences {
 	}
 
 	/*
-	 * Ensure altEffects entry exists for entity+item (for pre-allocation before iteration).
-	 * Used by DebuffEffects to avoid ConcurrentModificationException.
+	 * Ensure an (empty) local altEffects entry exists for entity+item.
+	 * Used by DebuffEffects (Liberation): _materializeEntityAltEffects lets the local entry
+	 * override the parent's entry for the same item, so a second Liberation does not
+	 * reduce the first one's counter-effects. Removing it changes behaviour.
 	 */
 	void ensureAltEffectsEntry(Entity entity, Item item) {
 		if (!_altEffects[entity]) _altEffects[entity] = [:]
@@ -1315,10 +1317,6 @@ class Consequences {
 
 	// Effect handlers map - populated by Effect modules (see Model/Combos/Effects/)
 	static Map<integer, Function<ItemEffect, Entity, Entity, real, Consequences => void>> convertToValue = [:]
-
-	static void registerHandler(integer effectType, Function<ItemEffect, Entity, Entity, real, Consequences => void> handler) {
-		convertToValue[effectType] = handler
-	}
 
 	static void registerHandlers(Map<integer, Function<ItemEffect, Entity, Entity, real, Consequences => void>> handlers) {
 		for(integer effectType : Function<ItemEffect, Entity, Entity, real, Consequences => void> handler in handlers) {

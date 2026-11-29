@@ -49,34 +49,6 @@ class MovementCandidate {
 	}
 
 	/*
-	 * Returns true if this is a swap effect (both caster and target move).
-	 */
-	boolean isSwap() {
-		return this.effectType == EFFECT_INVERT
-	}
-
-	/*
-	 * Returns true if the target actually moves to a different cell.
-	 */
-	boolean targetMoves() {
-		return this.targetCell.id != this.targetNewCell.id
-	}
-
-	/*
-	 * Returns true if self actually moves to a different cell.
-	 */
-	boolean selfMoves() {
-		return this.fromCell.id != this.selfNewCell.id
-	}
-
-	/*
-	 * Returns the movement distance for the target.
-	 */
-	integer getTargetMoveDist() {
-		return getCellDistance(this.targetCell.id, this.targetNewCell.id)
-	}
-
-	/*
 	 * Returns a short label for the effect type.
 	 */
 	string getEffectLabel() {

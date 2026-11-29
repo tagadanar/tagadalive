@@ -6,7 +6,7 @@
  * profitable actions remain, then find optimal end position.
  *
  * Complexity: O(iterations x items x targets) vs O(cells x items x targets x K^3) for ComboExplorer
- * Typical: ~3k ops per bulb turn vs ~200k+ for full exploration
+ * Measured cost per bulb turn: see the BULB_OPS debug line (far below a full exploration)
  */
 class BulbGreedy {
 

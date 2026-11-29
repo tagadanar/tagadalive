@@ -62,13 +62,6 @@ class PendingResurrect {
 	}
 
 	/*
-	 * Get effective HP (current HP + shields).
-	 */
-	integer getEffectiveHP() {
-		return this.currentHP + this.absShield
-	}
-
-	/*
 	 * Build (or return cached) Entity for this dead leek, patched with resurrection HP/cell.
 	 */
 	Entity getOrCreateEntity() {
@@ -91,14 +84,6 @@ class PendingResurrect {
 	 */
 	real getDynamicCoef(integer stat) {
 		return Scoring.getDynamicCoef(this.getOrCreateEntity(), stat, null)
-	}
-
-	/*
-	 * Get danger threshold for safe spawn.
-	 * Entity should survive if danger < this value.
-	 */
-	integer getDangerThreshold() {
-		return this.newMaxHP / 2  // danger < newMaxHP * 0.5
 	}
 
 	string() {

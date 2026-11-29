@@ -1,15 +1,3 @@
-class TrackCooldown {
-	public string itemName
-	public integer curentCD
-	public integer maxCD
-
-	constructor(string itemName, integer curentCD, integer maxCD) {
-		this.itemName = itemName 
-		this.curentCD = curentCD
-		this.maxCD = maxCD
-	}
-}
-
 class TrackOperations {
 	public string functionName
 	public integer nbCall
@@ -59,6 +47,7 @@ class Benchmark{
 	static integer _startOps = 0
 	static integer lastDisplayOps = 0   // what display() cost last turn, for the warmup's margin
 	static string _name = ""
+	// _mcts* / _beam* stay at 0 since MCTS/Beam were removed (2026-11-29); kept so display() and the panel format do not change
 	static integer _mctsIter = 0
 	static integer _mctsNodes = 0
 	static integer _mctsPos = 0
@@ -224,50 +213,15 @@ class Benchmark{
 
 	// === Tracking ===
 
-	static void setMCTS(integer iter, integer nodes, integer pos, real best){
-		_mctsIter = iter
-		_mctsNodes = nodes
-		_mctsPos = pos
-		_mctsBest = round(best)
-	}
-
-	static void setBeam(integer depth, integer candidates, integer opsExpand, integer opsSort, integer opsPos, integer opsTotal, real best, boolean budgetLow){
-		_beamDepth = depth
-		_beamCandidates = candidates
-		_beamOpsExpand = opsExpand
-		_beamOpsSort = opsSort
-		_beamOpsPos = opsPos
-		_beamOpsTotal = opsTotal
-		_beamBest = round(best)
-		_beamBudgetLow = budgetLow
-	}
-
 	static void setAlgo(string mode, string winner){
 		_algoMode = mode
 		_algoWinner = winner
-	}
-
-	static void setMCTSCells(Array<Cell> seeds, Array<Cell> explored, Array<Cell> skipped){
-		_mctsSeeds = []
-		_mctsExplored = []
-		_mctsSkipped = []
-		for (Cell c in seeds) push(_mctsSeeds, c.id)
-		for (Cell c in explored) push(_mctsExplored, c.id)
-		for (Cell c in skipped) push(_mctsSkipped, c.id)
 	}
 
 	static void setChosen(real score, integer actions, string desc){
 		_chosenScore = round(score)
 		_chosenActions = actions
 		_chosenDesc = desc
-	}
-
-	static void setMCTSCombo(real score, integer actions, string desc, real posScore, real actScore){
-		_mctsComboScore = round(score)
-		_mctsComboActions = actions
-		_mctsComboDesc = desc
-		_mctsComboPosScore = round(posScore)
-		_mctsComboActScore = round(actScore)
 	}
 
 	static void addCombo(real score, integer actions, string desc, real posScore, real actScore){

@@ -331,21 +331,6 @@ class EffectSnapshot {
 	}
 
 	/*
-	 * Unified interface: Get existing effect from same item on entity.
-	 * Used by EffectHandlers for non-stackable de-dupe.
-	 * Checks snapshot effects first (most recent), then turn-start effects.
-	 */
-	EffectOverTime? getExistingItemEffect(Entity entity, Item item) {
-		// Check snapshot effects first
-		if (this.altEffects[entity] && this.altEffects[entity]![item]) {
-			Array<EffectOverTime> effects = this.altEffects[entity]![item]!
-			return effects[count(effects) - 1]
-		}
-		// Then check turn-start effects
-		return entity.items_effectOverTime[item] ? entity.items_effectOverTime[item]![0] : null
-	}
-
-	/*
 	 * Unified interface: Get existing effect of a specific type from same item.
 	 * Multi-component items (e.g. Doping, Prism) apply several effects per cast,
 	 * so non-stackable de-dupe must match the component by effect type.
@@ -365,10 +350,6 @@ class EffectSnapshot {
 		}
 		return null
 	}
-
-	// Legacy aliases for backward compatibility
-	integer getCurrentHP(Entity entity) { return this.getHP(entity) }
-	integer getCurrentHPMissing(Entity entity) { return this.getHPMissing(entity) }
 
 	/*
 	 * Get current stat value considering snapshot alterations

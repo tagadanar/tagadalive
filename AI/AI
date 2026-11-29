@@ -1,33 +1,17 @@
 /*
  * AI - Main entry point and utilities for combo search
  *
- * Algorithm selection: set AI.mode in main before calling AI.getCombo()
- * Example: AI.mode = AI.MODE_MCTS
- *
- * See AI/Algorithms/ for algorithm implementations:
- *   - MCTS: Monte Carlo Tree Search
- *   - BeamSearch: Beam search multi-path
- *   - Hybrid: Runs MCTS or BeamSearch over all cells
- *   - ComboExplorer: Multi-phase exploration
+ * Algorithm: ComboExplorer (multi-phase exploration) for leeks, BulbGreedy for bulbs.
+ * main sets AI.mode = AI.MODE_COMBO_EXPLORER before calling AI.getCombo().
+ * (MCTS, BeamSearch and Hybrid were removed 2026-11-29; recoverable from git history.)
  */
 class AI {
 	// === Algorithm Modes ===
-	static final integer MODE_MCTS = 1            // Monte Carlo Tree Search (thorough, slower)
-	static final integer MODE_BEAM = 2            // Beam Search (balanced speed/quality)
 	static final integer MODE_COMBO_EXPLORER = 9   // Multi-phase combo exploration
 
-	// Current mode (default value, can be overridden in main)
+	// Written by main, no longer read: ComboExplorer is the only search since MCTS/Beam/Hybrid were
+	// removed (2026-11-29). Kept so main and the per-turn op count stay unchanged.
 	static integer mode = AI.MODE_COMBO_EXPLORER
-
-	/*
-	 * Get readable name for a mode (for debugging)
-	 */
-	static string getModeName(integer m) {
-		if (m == AI.MODE_MCTS) return "MCTS"
-		if (m == AI.MODE_BEAM) return "BEAM"
-		if (m == AI.MODE_COMBO_EXPLORER) return "EXPLORER"
-		return "UNKNOWN"
-	}
 
 	/*
 	 * Main entry point: get the best combo using the selected algorithm.
@@ -39,19 +23,9 @@ class AI {
 			return BulbGreedy.getCombo()
 		}
 
-		Combo combo
-		if (AI.mode == AI.MODE_MCTS) {
-			Benchmark.setAlgo("MCTS", "MCTS")
-			combo = Hybrid.runMCTSFull()
-		} else if (AI.mode == AI.MODE_BEAM) {
-			Benchmark.setAlgo("BEAM", "BEAM")
-			combo = Hybrid.runBeamFull()
-		} else {
-			// MODE_COMBO_EXPLORER (default)
-			Benchmark.setAlgo("EXPLORER", "EXPLORER")
-			combo = ComboExplorer.explore()
-			Benchmark.setChosen(combo.getScore()!, count(combo.actions), "EXP:" + combo.describe())
-		}
+		Benchmark.setAlgo("EXPLORER", "EXPLORER")
+		Combo combo = ComboExplorer.explore()
+		Benchmark.setChosen(combo.getScore()!, count(combo.actions), "EXP:" + combo.describe())
 
 		AI.logAbductions(combo)
 
@@ -81,14 +55,4 @@ class AI {
 		}
 	}
 
-	/*
-	 * Find best end-of-turn position for a combo.
-	 * Used by all algorithms after action selection.
-	 */
-	static Position findBestPosition(Combo combo) {
-		Consequences consequences = combo.getCurrentConsequences()
-		Cell currentCell = combo.getCurrentCell()
-		integer currentMP = combo.getCurrentMP()
-		return MapPosition.findBestPosition(currentCell, currentMP, consequences)
-	}
 }

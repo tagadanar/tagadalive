@@ -374,12 +374,7 @@ class Fight {
 	}
 
 	/*
-	 * An enemy holding a strength buff it can cast on itself (protein, steroid...) casts it
-	 * before it attacks: fight 55027571, protein doubled each ice and the danger map saw half.
-	 * Records the best one that pays for its TP: damage ~ (1 + str/100) x TP spent, so the
-	 * buff is kept only when (1 + (str+gain)/100) x (tp - cost) > (1 + str/100) x tp.
-	 * Damages charges the TP and adds the gain. Skips a buff of the same item still active.
-	 * O(enemies x items), getCooldown only on str-buff chips.
+	 * Sets Fight.loneEnemy: free-for-all fights, or at most one enemy leek alive.
 	 */
 	static void computeLoneEnemy() {
 		// Free-for-alls (battle royale, chest hunt): every leek is its own team
@@ -392,6 +387,14 @@ class Fight {
 		Fight.loneEnemy = enemyLeeks <= 1
 	}
 
+	/*
+	 * An enemy holding a strength buff it can cast on itself (protein, steroid...) casts it
+	 * before it attacks: fight 55027571, protein doubled each ice and the danger map saw half.
+	 * Records the best one that pays for its TP: damage ~ (1 + str/100) x TP spent, so the
+	 * buff is kept only when (1 + (str+gain)/100) x (tp - cost) > (1 + str/100) x tp.
+	 * Damages charges the TP and adds the gain. Skips a buff of the same item still active.
+	 * O(enemies x items), getCooldown only on str-buff chips.
+	 */
 	static void projectSelfStrBuffs() {
 		// Only against a lone enemy leek (Fight.loneEnemy): in team fights the A/B leaned
 		// negative. Otherwise the fields stay 0 -> no effect.

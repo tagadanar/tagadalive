@@ -150,6 +150,7 @@ class Targets{
 	 * @param cell cellule ciblé par l'entité
 	 * @param entitiesIdToIgnore array d'id d'entity à ignorer pour lineOfSight()
 	 * @return Cell
+	 * Used by HiddenKnowledges/BossFennel (boss puzzle).
 	 */	
 	static Cell? getCellToUseItemOnCell(Entity entity, Item item, Cell cell, Array<integer> entitiesIdToIgnore){
 		Array<Cell> cells = Targets.getCellsToUseItemOnCell(item, cell, entitiesIdToIgnore)
@@ -165,9 +166,9 @@ class Targets{
 		return closestCell
 	}
 	
-	/* TODO clean this comment
+	/*
 	 * Renvoie l'ensemble des <Cell> depuis lesquelles on peut tirer sur la @cell avec l'@item 
-	 * j'utilise Map.entityCells pour les cases non accessibles (ou il y a tout le monde sauf self)
+	 * j'utilise Board.entityCells pour les cases non accessibles (ou il y a tout le monde sauf self)
 	 * FIXME maybe je devrais filtrer les entitiesIdToIgnore dans les entityCells ? genre si j'ignore qq
 	 * pour la los, je devrais aussi l'ignore dans les cases disponibles depuis lesquelles je devrais tirer,
 	 * puisque si il est pas la pour la los, il est pas là non plus si je veux me mettre à sa place pour tirer.
@@ -328,10 +329,7 @@ class Targets{
 		}
 	];
 
-	// la fonction getTargetableCells est quasi identique à getCellsToUse, à la différence qu'elle considère une case occupé comme ciblable (puisque je veux savoir si on peut tirer dessus), alors que getCellsToUse considère une case occupé comme non disponible (puisqu'on est censé y aller pour tirer sur la cible)
-	// je pourrais ptete fusionner les deux fonctions pour limiter la duplication du code
-	// mais en même temps, c'est une distinction qui me semble pas anodine... je laisse les deux pour le moment
-	// on verra plus tard si je prend une décision
+	// Same launch shapes as getCellsToUseItemOnCell (both dispatch to Targets.launchType), but occupied cells count as targetable (we want to know if we can shoot them).
 	static Array<Cell> getTargetableCells(Item item, Cell cell, Array<integer> entitiesIdToIgnore){
 		if (Targets.launchType[item.launchType] == null) {
 			debugE("Unhandled launchType in Targets " + item.launchType)

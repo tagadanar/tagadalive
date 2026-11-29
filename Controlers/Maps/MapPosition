@@ -53,13 +53,13 @@ class MapPosition {
 		// Must run before _precomputeGrid: the grid caches tactical scores
 		MapPosition.refreshPunyLock()
 
-		// Precompute position grid for fast MCTS lookups
+		// Pre-fill the _position cache for evaluatePosition / findBestPosition
 		MapPosition._precomputeGrid()
 	}
 
 	/*
 	 * Precompute position scores for reachable cells.
-	 * Pre-fills _position cache for O(1) lookups during MCTS rollout.
+	 * Pre-fills _position cache for O(1) lookups in evaluatePosition / findBestPosition.
 	 * Uses Fight.self.extendedReachableCells (computed in Entity.init).
 	 * Cells outside this range are lazy-evaluated on demand.
 	 *
@@ -344,13 +344,6 @@ class MapPosition {
 			return _nearest_enemy_path_dist[cell] ?? 99
 		}
 		return getCellDistance(cell.id, _punyLockTarget!.cell.id)
-	}
-
-	/*
-	 * Get cached path distances from nearest enemy.
-	 */
-	static Map<Cell, integer>? getNearestEnemyPathDist() {
-		return _nearest_enemy_path_dist
 	}
 
 	/*
@@ -749,51 +742,6 @@ class MapPosition {
 		}
 		if (best == null) best = MapPosition.evaluatePosition(Fight.self.cell, csq)
 		Benchmark.stop("MP.findBestMap")
-		return best
-	}
-
-	/*
-	 * Fast position score lookup for MCTS rollout.
-	 * Returns best reachable position SCORE (not Position object).
-	 * Uses precomputed grid when consequences don't alter danger.
-	 * Lazy-evaluates cells outside precomputed range (rare edge cases).
-	 *
-	 * @param fromCell - current cell position
-	 * @param mp - remaining movement points
-	 * @param csq - consequences from action chain (may be null)
-	 * @return best achievable position score
-	 */
-	static real findBestPositionScoreFast(Cell fromCell, integer mp, Consequences? csq) {
-		// If consequences alter danger (kills, debuffs), fall back to full evaluation
-		if (csq != null && csq.isAlteringDanger) {
-			return MapPosition.findBestPosition(fromCell, mp, csq).score
-		}
-
-		// Fast path: use precomputed _position cache with lazy evaluation fallback
-		Map<Cell, integer> reachable = MapPath.getCachedReachableCells(fromCell, mp, Fight.self.cellsToIgnore)
-
-		real best = -999999.0
-		for (Cell cell : integer cost in reachable) {
-			if (cost > mp) continue
-			Position? pos = _position[cell]
-			// Lazy evaluation for cells outside precomputed range
-			if (pos == null) {
-				pos = MapPosition.evaluatePosition(cell, null)
-			}
-			if (pos.score > best) {
-				best = pos.score
-			}
-		}
-
-		// Fallback to current cell if nothing found
-		if (best == -999999.0) {
-			Position? fromPos = _position[fromCell]
-			if (fromPos == null) {
-				fromPos = MapPosition.evaluatePosition(fromCell, null)
-			}
-			best = fromPos.score
-		}
-
 		return best
 	}
 

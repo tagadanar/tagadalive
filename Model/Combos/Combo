@@ -1,6 +1,5 @@
 /*
  * Ensemble d'actions formant un combo
- * L'objet combo contient les dommages approximatifs calculé dans MapDanger::getPotentialCombo
  */
 class Combo {
 	static final string BULB_NAME = "Fab"
@@ -66,6 +65,7 @@ class Combo {
 	
 	/*
 	 * retourne la cell où on serait si on jouait le combo en l'état
+	 * Used by src/tuning/probes.py (the combo probe injects a call); no caller in the AI itself.
 	 */
 	Cell getCurrentCell(){
 		Cell currentCell
@@ -79,16 +79,6 @@ class Combo {
 		}
 		else currentCell = Fight.self.cell
 		return currentCell
-	}
-	
-	/*
-	 * retourne les MP restants après le combo
-	 */
-	integer getCurrentMP(){
-		integer currentMP
-		if(count(this.actions)>0) currentMP = actions[count(this.actions)-1].consequences.currentMP
-		else currentMP = Fight.self.mp
-		return currentMP
 	}
 	
 	/*

@@ -2,7 +2,6 @@
  * Contient les informations de la map (obstacles, cells, placement des Entity)
  */
 class Board {
-	//tatic Map<Cell, boolean> obstacles = [:]
 	public static integer MAX_CELL_ID = 612;
 	public static Map<integer, Cell> cells = [:]
 	public static Map<integer, Map<integer, Cell>> cellsXY = [:]

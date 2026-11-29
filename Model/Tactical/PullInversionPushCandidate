@@ -79,29 +79,4 @@ class PullInversionPushCandidate {
 		this.score = _score
 	}
 
-	/*
-	 * Get total distance moved toward destination (cells)
-	 */
-	integer getTotalMovement() {
-		return getCellDistance(originalCell.id, finalCell.id)
-	}
-
-	/*
-	 * Check if combo is affordable with current resources
-	 */
-	boolean isAffordable(integer availableTP, integer availableMP) {
-		return availableTP >= totalTP && availableMP >= totalMP
-	}
-
-	/*
-	 * String representation for debugging
-	 */
-	string toString() {
-		return "PullInvPush[" + target.name +
-			" c" + originalCell.id + "→c" + afterGrappleCell.id +
-			"→c" + afterInversionCell.id + "→c" + finalCell.id +
-			" grapple@c" + grappleFromCell.id + " push@c" + pushFromCell.id +
-			" MP=" + totalMP + " TP=" + totalTP +
-			" score=" + round(score) + "]"
-	}
 }

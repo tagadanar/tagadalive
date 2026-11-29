@@ -179,14 +179,6 @@ class MapSummon {
 	}
 
 	/*
-	 * Get the single best cell for a summon chip, or null if none valid.
-	 */
-	static Cell? getBestCell(integer chipId) {
-		Array<SummonCandidate> best = MapSummon.getBestCells(chipId, 1)
-		return count(best) > 0 ? best[0].cell : null
-	}
-
-	/*
 	 * Get ALL candidates for a summon chip (un-truncated).
 	 * Used by MapAction for boss-fight candidate injection.
 	 */
@@ -291,44 +283,10 @@ class MapSummon {
 	}
 
 	// ═══════════════════════════════════════════════════════════════════════════
-	// DEFENSIVE SUMMON SYSTEM
-	// For bulbs without offensive potential (Puny, Savant, Tactician, or solo Healer/Metallic)
-	// These spawn after final position, at farthest available cell
+	// DELAYED SUMMONS
+	// A summon chip with no placement candidate is queued as a self-cast and spawned at the
+	// farthest cell after the final move (MapAction.refresh, Combo.play)
 	// ═══════════════════════════════════════════════════════════════════════════
-
-	/*
-	 * Check if a summon chip should use the defensive (delayed) spawn system.
-	 * True if:
-	 * - No offensive chips defined for this bulb type, OR
-	 * - Ally-targeting bulb (Healer/Metallic) with no other allies (solo fight)
-	 */
-	static boolean isDefensiveSummon(integer chipId) {
-		BulbProfile? profile = PROFILES[chipId]
-		if (profile == null) return false
-
-		// Plants never take the delayed far-spawn path: a 0-MP plant dumped at the
-		// farthest cell from our final position can never reach anything.
-		if (MapSummon.isPlantProfile(profile!)) return false
-
-		// Check if offensive chips are defined
-		Array<integer>? chipIds = BULB_OFFENSIVE_CHIPS[profile.bulbType]
-		if (chipIds == null || count(chipIds) == 0) {
-			return true  // No offensive chips = defensive bulb
-		}
-
-		// Check if ally-targeting bulb in solo (no other allies)
-		integer? modeVal = BULB_TARGET_MODE[profile.bulbType]
-		if (modeVal != null && modeVal != TARGET_MODE_ENEMY) {
-			// Count allies excluding self
-			integer allyCount = 0
-			for (Entity ally in Fight.getAlliesAlive()) {
-				if (ally.id != Fight.self.id) allyCount++
-			}
-			if (allyCount == 0) return true  // Solo fight, ally-targeting bulb
-		}
-
-		return false
-	}
 
 	/*
 	 * Find the farthest valid spawn cell from a given position within summon range.

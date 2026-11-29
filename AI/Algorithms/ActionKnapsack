@@ -6,7 +6,7 @@
  * - Item usage limits (maxUse per item)
  * - DP-based selection for optimal total score
  *
- * Used by ComboExplorer for better TP allocation than greedy selection.
+ * Used by ComboBuilder for better TP allocation than greedy selection.
  */
 
 // ════════════════════════════════════════════════════════════════

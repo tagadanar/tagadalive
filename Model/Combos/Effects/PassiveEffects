@@ -2,16 +2,16 @@
  * PassiveEffects - Handlers for passive effects
  * 
  * These effects are triggered as side-effects of other actions and are
- * handled inline in the relevant effect handlers (DamageEffects, etc.).
+ * handled inline in the relevant effect handlers (EffectHandlers.damage, EffectHandlers.poison, etc.).
  * 
  * They are registered here as empty handlers to avoid "unhandled effect" warnings
  * when they appear as item effects (e.g., on passive chips).
  * 
  * Passive effects and where they are handled:
- * - EFFECT_DAMAGE_TO_STRENGTH: Handled in DamageEffects (EFFECT_DAMAGE)
- * - EFFECT_DAMAGE_TO_ABSOLUTE_SHIELD: Handled in DamageEffects (EFFECT_DAMAGE)
- * - EFFECT_NOVA_DAMAGE_TO_MAGIC: Handled in DamageEffects (erosion calculations)
- * - EFFECT_POISON_TO_SCIENCE: Handled in DamageEffects (EFFECT_POISON)
+ * - EFFECT_DAMAGE_TO_STRENGTH: Handled in EffectHandlers.damage
+ * - EFFECT_DAMAGE_TO_ABSOLUTE_SHIELD: Handled in EffectHandlers.damage
+ * - EFFECT_NOVA_DAMAGE_TO_MAGIC: Handled in EffectHandlers (erosion calculations)
+ * - EFFECT_POISON_TO_SCIENCE: Handled in EffectHandlers.poison
  * - EFFECT_KILL_TO_TP: Handled in Consequences.addKill()
  * 
  * Not yet implemented:

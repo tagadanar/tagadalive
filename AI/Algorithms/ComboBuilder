@@ -10,9 +10,13 @@
  * Provides specialized methods for different exploration strategies:
  * - buildAtCell: Single cell, no MP buffs
  * - buildAtCellBuffed: Single cell with auto MP buffs
+ * - buildAtCellForcedEnd / buildAtCellBuffedForcedEnd: Single cell, final position forced
  * - buildForTargetPrefixed: Kill focus with prefix enumeration (Liberation, str buffs, Neutrino, MP buffs)
  * - buildForAlly: Support focus
  * - buildAcrossCells: Multi-cell sequences
+ * - buildWithInversion / buildWithRepotting / buildWithAttract / buildWithPush /
+ *   buildWithAttractPush / buildWithPullInvPush: movement-ability strategies
+ * - buildAtCellWithJump / buildAtCellWithTeleport / buildAtCellWithJumpAndTeleport: jump/teleport cells
  *
  * All methods handle: knapsack selection, priority sorting, greedy fallback,
  * and final position calculation.
@@ -259,7 +263,7 @@ class ComboBuilder {
 		// 2. Liberation (remove shields before damage)
 		if (useLiberation) {
 			Consequences csq = combo.getCurrentConsequences()
-			Action? libAction = ComboBuilder._findLiberationAction(ctx, Fight.liberationItem!, target, csq)
+			Action? libAction = ComboBuilder._findActionOnTarget(ctx, Fight.liberationItem!, target, csq)
 			if (libAction != null) {
 				combo.add(libAction)
 				usesThisTurn[Fight.liberationItem!] = 1
@@ -275,7 +279,7 @@ class ComboBuilder {
 		// 4. Neutrino (apply vuln to target before damage)
 		if (neutrinoCount > 0) {
 			Consequences csq = combo.getCurrentConsequences()
-			Action? neutrinoAction = ComboBuilder._findNeutrinoAction(ctx, Fight.neutrinoItem!, target, csq)
+			Action? neutrinoAction = ComboBuilder._findActionOnTarget(ctx, Fight.neutrinoItem!, target, csq)
 			if (neutrinoAction != null) {
 				for (integer i = 0; i < neutrinoCount; i++) {
 					combo.add(neutrinoAction)
@@ -2183,17 +2187,17 @@ class ComboBuilder {
 		return total
 	}
 
+	// Cached collect+sort of MP-buff candidates (turn-invariant: depends only on
+	// Fight.self items/effects/cooldowns, none of which change during exploration).
+	static Array<Action>? _mpBuffCandidates = null
+	static integer _mpBuffCandidatesTurn = -1
+
 	/*
 	 * Calculate minimal MP buffs needed for given extra MP.
 	 * Greedy by efficiency (MP/TP).
 	 * Returns null if impossible.
 	 * Note: Uses Fight.self.effects to check active buffs (entity state, not context).
 	 */
-	// Cached collect+sort of MP-buff candidates (turn-invariant: depends only on
-	// Fight.self items/effects/cooldowns, none of which change during exploration).
-	static Array<Action>? _mpBuffCandidates = null
-	static integer _mpBuffCandidatesTurn = -1
-
 	static Array<Action>? _calculateMPBuffs(integer neededMP, integer availableTP) {
 		if (neededMP <= 0) return []
 
@@ -2484,51 +2488,21 @@ class ComboBuilder {
 	}
 
 	/*
-	 * Find Liberation action targeting specific entity.
+	 * Best cached action of `item` aimed at `target`'s cell and castable from a reachable cell
+	 * (Liberation, Neutrino).
 	 */
-	static Action? _findLiberationAction(ExplorationContext ctx, Item liberationItem, Entity target, Consequences csq) {
+	static Action? _findActionOnTarget(ExplorationContext ctx, Item item, Entity target, Consequences csq) {
 		Map<Cell, Map<Item, Action>> bestActions = MapAction.getMapBestAction()
 
 		// Loop-invariant: computed lazily on first moving candidate
 		Map<Cell, integer>? reachable = null
 		for (Cell cell : Map<Item, Action> itemActions in bestActions) {
-			Action? action = itemActions[liberationItem]
+			Action? action = itemActions[item]
 			if (action == null) continue
 
 			if (action.to != target.cell) continue
 
 			// Check reachability (cache may have cells beyond MP, must verify distance)
-			if (action.from != Fight.selfCell) {
-				if (reachable == null) {
-					Set<Cell> ignoreCells = ComboBuilder.buildIgnoreCells(ctx, csq)
-					reachable = MapPath.getCachedReachableCells(
-						csq.currentCell, csq.currentMP, ignoreCells, csq._newObstacles)
-				}
-				integer? dist = reachable![action.from]
-				if (dist == null || dist > csq.currentMP) continue
-			}
-
-			return action
-		}
-		return null
-	}
-
-	/*
-	 * Find Neutrino action targeting specific entity.
-	 * Similar to _findLiberationAction but for WEAPON_NEUTRINO.
-	 */
-	static Action? _findNeutrinoAction(ExplorationContext ctx, Item neutrinoItem, Entity target, Consequences csq) {
-		Map<Cell, Map<Item, Action>> bestActions = MapAction.getMapBestAction()
-
-		// Loop-invariant: computed lazily on first moving candidate
-		Map<Cell, integer>? reachable = null
-		for (Cell cell : Map<Item, Action> itemActions in bestActions) {
-			Action? action = itemActions[neutrinoItem]
-			if (action == null) continue
-
-			if (action.to != target.cell) continue
-
-			// Check reachability
 			if (action.from != Fight.selfCell) {
 				if (reachable == null) {
 					Set<Cell> ignoreCells = ComboBuilder.buildIgnoreCells(ctx, csq)
@@ -2580,7 +2554,7 @@ class ComboBuilder {
 
 	/*
 	 * Try to add an action to a combo (without exploration context).
-	 * For use by external modules like MapSummon that build combos outside exploration.
+	 * Used by the swap/move/fill paths that build combos outside an exploration context.
 	 * Uses Fight.self.cellsToIgnore for pathfinding.
 	 */
 	static boolean tryAddAction(Combo combo, Action action, Map<Item, integer> usesThisTurn, integer reserveMP) {
@@ -2645,9 +2619,6 @@ class ComboBuilder {
 	}
 
 	/*
-	 * Unique key for action (for deduplication)
-	 */
-	/*
 	 * Apply a MovementCandidate's tactical value to an actualized action.
 	 *
 	 * This has to be done here rather than in the EFFECT_INVERT / EFFECT_PUSH /
@@ -2663,6 +2634,9 @@ class ComboBuilder {
 		actualized.score = actualized.consequences.getScore()
 	}
 
+	/*
+	 * Unique key for action (for deduplication)
+	 */
 	static integer actionKey(Action a) {
 		return a.item.id * 10000000 + a.from.id * 10000 + a.to.id
 	}

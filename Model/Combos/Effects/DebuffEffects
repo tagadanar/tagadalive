@@ -92,7 +92,8 @@ Consequences.registerHandlers([
 		// Must iterate BEFORE adding counter-effects to avoid reducing our own counters
 		string simSuspicious = ""
 		if (conseq.hasAltEffects(entityTarget)) {
-			// Pre-create entry for this item to avoid ConcurrentModificationException when adding counter-effects
+			// Pre-create an empty local entry for this item: it overrides the parent's entry for the same item,
+			// so a second Liberation does not reduce the first one's counter-effects
 			conseq.ensureAltEffectsEntry(entityTarget, effect.item)
 			// Get materialized effects for iteration (COW-aware)
 			Map<Item, Array<EffectOverTime>>? entityEffects = conseq.getEntityAltEffects(entityTarget)

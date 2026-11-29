@@ -5,7 +5,7 @@
  *
  * ┌─────────────────────────────────────────────────────────────────────────┐
  * │ POSITION SCORING ARCHITECTURE (3-file split):                          │
- * │  • AI/ScoringConfig: Weight constants and thresholds                   │
+ * │  • HiddenKnowledges/ScoringConfig: Weight constants and thresholds     │
  * │  • Model/Combos/Position (this file): Position class with components   │
  * │  • Controlers/Maps/MapPosition: Search algorithm for best position     │
  * └─────────────────────────────────────────────────────────────────────────┘

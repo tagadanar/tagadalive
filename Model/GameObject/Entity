@@ -117,7 +117,7 @@ class Entity {
 	Array<EntityEffect> effects = []
 	Map<Item, Array<EffectOverTime>> items_effectOverTime = [:]
 	integer psnTurn = 0
-	integer psnTotal = 0
+	integer psnTotal = 0   // read by src/tuning/probes.py (danger probe)
 	integer psnlife
 	integer altStr = 0
 	integer altMgc = 0

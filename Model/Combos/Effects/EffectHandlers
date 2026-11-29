@@ -6,8 +6,9 @@
  * - SnapshotEffects handlers (initial pool with base stats)
  *
  * The context parameter is duck-typed: works with both Consequences and EffectSnapshot
- * since both implement the unified interface (add, addKill, isKilled, getHP, getHPMissing,
- * getExistingItemEffect, targets).
+ * since both implement the unified interface (add, addKill, isKilled, hasKills, getHP, getHPMissing,
+ * getPsnPerTurn, addPsnPerTurn, isUnhealable, addEffectValue, addRawEnemyDamage, score (EffectSnapshot: effectScore, set by the wrappers), targets,
+ * getExistingItemEffectOfType, getEffectTypeAlteration, ...).
  *
  * Stats are passed explicitly to avoid branching inside handlers.
  * Non-stackable de-dupe is centralized here via dedupeIfNeeded().

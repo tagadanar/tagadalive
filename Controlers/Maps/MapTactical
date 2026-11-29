@@ -14,9 +14,9 @@
  *     Maximum displacement combo - after pull+swap we're already behind enemy!
  *
  * Direction Selection (for grapple/boxing):
- *   Uses team barycenters to select 2 strategic directions per target:
- *   1. Toward ally barycenter (bring targets closer to team)
- *   2. Away from enemy barycenter (move targets away from enemy team)
+ *   _initSlideCandidates() tries all 4 cardinal directions per target and keeps the
+ *   best one (kill-aware). The ally barycenter still picks the direction of the AP/PIP combos
+ *   and feeds getFarthestAllyFromBarycentre; the enemy barycenter is display-only (showTactical/debugAll).
  *
  * Usage:
  *   MapTactical.refresh()
@@ -31,24 +31,24 @@
  *       Array<MovementCandidate> bulbs = MapTactical.getRepottingCandidates()
  *   }
  *
- *   // Grapple (pull toward ally barycenter)
+ *   // Grapple (pull the target toward us)
  *   if (Fight.grappleReady) {
  *       Array<MovementCandidate> targets = MapTactical.getGrappleCandidates()
  *   }
  *
- *   // Boxing Glove (push toward ally barycenter)
+ *   // Boxing Glove (push the target away from us)
  *   if (Fight.boxingGloveReady) {
  *       Array<MovementCandidate> targets = MapTactical.getBoxingGloveCandidates()
  *   }
  *
- *   // Attract-Push Combo (2 chips: grapple + boxing)
+ *   // Attract-Push Combos (2 chips: grapple + boxing)
  *   if (Fight.grappleReady && Fight.boxingGloveReady) {
- *       AttractPushCandidate? best = MapTactical.getBestAttractPushCombo()
+ *       Array<AttractPushCandidate> combos = MapTactical.getAttractPushCombos()
  *   }
  *
- *   // Pull-Inversion-Push Combo (3 chips: grapple + inversion + boxing)
+ *   // Pull-Inversion-Push Combos (3 chips: grapple + inversion + boxing)
  *   if (Fight.grappleReady && Fight.inversionReady && Fight.boxingGloveReady) {
- *       PullInversionPushCandidate? best = MapTactical.getBestPullInvPushCombo()
+ *       Array<PullInversionPushCandidate> combos = MapTactical.getPullInversionPushCombos()
  *   }
  */
 
@@ -455,47 +455,6 @@ class MapTactical {
 		if (dir == DIR_SOUTH) return DIR_NORTH
 		if (dir == DIR_NORTH) return DIR_SOUTH
 		return -1
-	}
-
-	/*
-	 * Get strategic cast directions for movement chips.
-	 * Uses barycenters to determine 2 tactical directions:
-	 * 1. Move target toward ally barycenter
-	 * 2. Move target away from enemy barycenter
-	 *
-	 * @param targetCell Target's position
-	 * @param isGrapple true for grapple (pull), false for boxing (push)
-	 * @return Array of 1-2 cast directions to test
-	 */
-	static Array<integer> _getStrategicCastDirections(Cell targetCell, boolean isGrapple) {
-		Array<integer> directions = []
-
-		// Direction 1: toward ally barycenter
-		if (_allyBarycentre != null) {
-			integer dirToAlly = _getCardinalDirection(targetCell, _allyBarycentre)
-			if (dirToAlly >= 0) {
-				// Grapple: cast from ally direction (pull toward ally)
-				// Boxing: cast from opposite (push toward ally)
-				integer castDir = isGrapple ? dirToAlly : _oppositeDirection(dirToAlly)
-				push(directions, castDir)
-			}
-		}
-
-		// Direction 2: away from enemy barycenter
-		if (_enemyBarycentre != null) {
-			integer dirToEnemy = _getCardinalDirection(targetCell, _enemyBarycentre)
-			if (dirToEnemy >= 0) {
-				integer dirAwayFromEnemy = _oppositeDirection(dirToEnemy)
-				// Grapple: cast from away-from-enemy direction (pull away from enemy)
-				// Boxing: cast from enemy direction (push away from enemy)
-				integer castDir = isGrapple ? dirAwayFromEnemy : dirToEnemy
-				if (castDir not in directions) {
-					push(directions, castDir)
-				}
-			}
-		}
-
-		return directions
 	}
 
 	/*
@@ -1319,18 +1278,6 @@ class MapTactical {
 	}
 
 	/*
-	 * Score an attract (grapple) action.
-	 * Uses shared scoring: _scoreMoveEnemy for enemies, _scoreMoveAlly for allies.
-	 */
-	static real _scoreAttract(Entity target, Cell oldCell, Cell newCell, Item item) {
-		if (!target.isFriend) {
-			return _scoreMoveEnemy(target, oldCell, newCell, null)
-		} else {
-			return _scoreMoveAlly(target, oldCell, newCell)
-		}
-	}
-
-	/*
 	 * Repel move scores, entityId -> (fromCell * 1000 + toCell) -> score. Cleared each turn.
 	 *
 	 * A repel resolves to at most a handful of (victim, from, to) triples per turn, but the
@@ -1378,18 +1325,6 @@ class MapTactical {
 			: MapTactical._scoreMoveEnemy(target, from, to, null)
 		MapTactical._repelScoreCache[target.id]![key] = score
 		return score
-	}
-
-	/*
-	 * Score a push (boxing glove) action.
-	 * Uses shared scoring: _scoreMoveEnemy for enemies, _scoreMoveAlly for allies.
-	 */
-	static real _scorePush(Entity target, Cell oldCell, Cell newCell, Item item) {
-		if (!target.isFriend) {
-			return _scoreMoveEnemy(target, oldCell, newCell, null)
-		} else {
-			return _scoreMoveAlly(target, oldCell, newCell)
-		}
 	}
 
 	/*
@@ -1446,45 +1381,10 @@ class MapTactical {
 	}
 
 	/*
-	 * Get ally team barycentre, or null if no allies.
-	 */
-	static Cell? getAllyBarycentre() {
-		return _allyBarycentre
-	}
-
-	/*
-	 * Get enemy team barycentre, or null if no enemies.
-	 */
-	static Cell? getEnemyBarycentre() {
-		return _enemyBarycentre
-	}
-
-	/*
 	 * Get all valid inversion candidates, sorted by MP cost ascending.
 	 */
 	static Array<MovementCandidate> getInversionCandidates() {
 		return _inversionCandidates
-	}
-
-	/*
-	 * Get the inversion candidate for a specific target, or null if not valid.
-	 */
-	static MovementCandidate? getCandidateForTarget(integer targetId) {
-		return _candidateByTargetId[targetId]
-	}
-
-	/*
-	 * Get the best ally inversion candidate (highest score), or null if none.
-	 */
-	static MovementCandidate? getBestAllyCandidate() {
-		return _bestAllyCandidate
-	}
-
-	/*
-	 * Get the best enemy inversion candidate (highest score), or null if none.
-	 */
-	static MovementCandidate? getBestEnemyCandidate() {
-		return _bestEnemyCandidate
 	}
 
 	/*
@@ -1495,24 +1395,10 @@ class MapTactical {
 	}
 
 	/*
-	 * Get the repotting candidate for a specific bulb, or null if not valid.
-	 */
-	static MovementCandidate? getRepottingCandidateForTarget(integer targetId) {
-		return _repottingCandidateByTargetId[targetId]
-	}
-
-	/*
 	 * Get all valid grapple candidates, sorted by MP cost ascending.
 	 */
 	static Array<MovementCandidate> getGrappleCandidates() {
 		return _grappleCandidates
-	}
-
-	/*
-	 * Get the grapple candidate for a specific target, or null if not valid.
-	 */
-	static MovementCandidate? getGrappleCandidateForTarget(integer targetId) {
-		return _grappleCandidateByTargetId[targetId]
 	}
 
 	/*
@@ -1523,13 +1409,6 @@ class MapTactical {
 	}
 
 	/*
-	 * Get the boxing glove candidate for a specific target, or null if not valid.
-	 */
-	static MovementCandidate? getBoxingGloveCandidateForTarget(integer targetId) {
-		return _boxingGloveCandidateByTargetId[targetId]
-	}
-
-	/*
 	 * Get all attract-push combo candidates, sorted by score descending.
 	 */
 	static Array<AttractPushCandidate> getAttractPushCombos() {
@@ -1537,38 +1416,10 @@ class MapTactical {
 	}
 
 	/*
-	 * Get the attract-push combo for a specific target, or null if not valid.
-	 */
-	static AttractPushCandidate? getAttractPushComboForTarget(integer targetId) {
-		return _attractPushByTargetId[targetId]
-	}
-
-	/*
-	 * Get the best attract-push combo (highest score), or null if none.
-	 */
-	static AttractPushCandidate? getBestAttractPushCombo() {
-		return count(_attractPushCombos) > 0 ? _attractPushCombos[0] : null
-	}
-
-	/*
 	 * Get all pull-inversion-push combo candidates, sorted by score descending.
 	 */
 	static Array<PullInversionPushCandidate> getPullInversionPushCombos() {
 		return _pullInvPushCombos
-	}
-
-	/*
-	 * Get the pull-inversion-push combo for a specific target, or null if not valid.
-	 */
-	static PullInversionPushCandidate? getPullInvPushComboForTarget(integer targetId) {
-		return _pullInvPushByTargetId[targetId]
-	}
-
-	/*
-	 * Get the best pull-inversion-push combo (highest score), or null if none.
-	 */
-	static PullInversionPushCandidate? getBestPullInvPushCombo() {
-		return count(_pullInvPushCombos) > 0 ? _pullInvPushCombos[0] : null
 	}
 
 	/*
@@ -2005,79 +1856,6 @@ class MapTactical {
 	}
 
 	/*
-	 * Compute cell scores for post-swap state (inversion wrapper).
-	 * @see getPostSwapCellScores for implementation
-	 */
-	static PostInversionCellData getPostInversionCellScores(
-		MovementCandidate candidate,
-		Cell newSelfCell,
-		Map<Cell, integer> reachableCells,
-		Map<Cell, Array<Action>> postByCell
-	) {
-		return getPostSwapCellScores(newSelfCell, reachableCells, postByCell)
-	}
-
-	/*
-	 * Compute cell scores for post-swap state (repotting wrapper).
-	 * @see getPostSwapCellScores for implementation
-	 */
-	static PostInversionCellData getPostRepottingCellScores(
-		MovementCandidate candidate,
-		Cell newSelfCell,
-		Map<Cell, integer> reachableCells,
-		Map<Cell, Array<Action>> postByCell
-	) {
-		return getPostSwapCellScores(newSelfCell, reachableCells, postByCell)
-	}
-
-	/*
-	 * Compute cell scores for post-swap state.
-	 * Uses ONLY the post-swap pool (not base MapAction actions) because
-	 * the swapped entity can block LOS to any enemy.
-	 *
-	 * @param newSelfCell Where we land after swap
-	 * @param reachableCells Cells reachable from newSelfCell with remaining MP
-	 * @param postByCell Actions from getPostSwapPool() grouped by fromCell
-	 * @return PostInversionCellData with scores, actions, and MP costs per cell
-	 */
-	static PostInversionCellData getPostSwapCellScores(
-		Cell newSelfCell,
-		Map<Cell, integer> reachableCells,
-		Map<Cell, Array<Action>> postByCell
-	) {
-		PostInversionCellData result = PostInversionCellData()
-
-		for (Cell cell : Array<Action> postActions in postByCell) {
-			// Compute MP cost
-			integer mpCost = 0
-			if (cell != newSelfCell) {
-				integer? cost = reachableCells[cell]
-				if (cost == null) continue  // Unreachable
-				mpCost = cost
-			}
-
-			// Collect valid actions
-			Array<Action> validActions = []
-			real score = 0
-
-			for (Action a in postActions) {
-				if (a.score != null && a.score! > 0) {
-					score += a.score
-					push(validActions, a)
-				}
-			}
-
-			if (score <= 0) continue  // No useful actions
-
-			result.scores[cell] = score
-			result.actions[cell] = validActions
-			result.mpCosts[cell] = mpCost
-		}
-
-		return result
-	}
-
-	/*
 	 * Debug output: show all computed tactical movement targets and barycentres
 	 */
 	static void debugAll() {
@@ -2250,44 +2028,6 @@ class MapTactical {
 		// Store in cache
 		_losCache[key] = cells
 		return cells
-	}
-
-	/*
-	 * Get set of cast cells that would have LOS blocked by obstacle.
-	 * Uses DDA line tracing - exact and efficient (no game API calls).
-	 *
-	 * @param castCells Potential cast cells for this item/enemy
-	 * @param targetCell Where the enemy is (target of attack)
-	 * @param obstacle Cell that might block LOS (swapped entity position)
-	 * @return Set of cell IDs that are blocked, or null if none blocked
-	 */
-	static Set<integer>? _getBlockedCastCells(Array<Cell> castCells, Cell targetCell, Cell obstacle) {
-		// Quick check: if obstacle is the target, nothing is blocked
-		if (obstacle == targetCell) return null
-
-		Set<integer> blocked = <>
-
-		for (Cell c in castCells) {
-			// Skip if cast cell is the obstacle itself
-			if (c == obstacle) {
-				setPut(blocked, c.id)
-				continue
-			}
-
-			// Skip if cast cell is the target (no LOS needed)
-			if (c == targetCell) continue
-
-			// Trace LOS from cast cell to target, check if obstacle is on the line
-			Array<Cell> losLine = _getCellsLineOfSight(c, targetCell)
-			for (Cell lineCell in losLine) {
-				if (lineCell == obstacle) {
-					setPut(blocked, c.id)
-					break
-				}
-			}
-		}
-
-		return setSize(blocked) > 0 ? blocked : null
 	}
 
 }

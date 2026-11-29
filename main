@@ -3,9 +3,7 @@ include('auto');
 // ╔═════════════════════════════════════════════════════════════════════╗
 // ║                      ALGORITHM CONFIGURATION                        ║
 // ╠═════════════════════════════════════════════════════════════════════╣
-// ║  MODE_MCTS             Full tree search                             ║
-// ║  MODE_BEAM             Multi-path beam search                       ║
-// ║  MODE_COMBO_EXPLORER   Multi-phase exploration [DEFAULT]            ║
+// ║  MODE_COMBO_EXPLORER   Multi-phase exploration                      ║
 // ╚═════════════════════════════════════════════════════════════════════╝
 AI.mode = AI.MODE_COMBO_EXPLORER
 

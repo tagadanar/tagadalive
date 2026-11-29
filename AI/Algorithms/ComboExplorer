@@ -4,13 +4,21 @@
  * Explores action combinations across multiple cells to find optimal combos.
  * Uses precomputed actions from MapAction (no duplication).
  *
- * Phases (in order):
+ * Phases (in order, see explore(); later phases are skipped once the op budget is spent):
  * - Phase 0: Stay in place (cheap baseline, 0 MP offense)
+ * - Phase SAFE: Max damage while ending on the safest reachable cell
  * - Phase T: Target focus
  *   - Each non-bulb enemy: prefix enumeration (Liberation × Str buffs × Neutrino × MP levels)
  *   - Each non-bulb ally (canDie): 2 variants (MPBuff)
+ * - Phase I: Inversion strategies
+ * - Phase R: Repotting strategies (swap with allied bulbs)
+ * - Phase A: Simple attract (grapple only)
+ * - Phase P: Simple push (boxing glove only)
+ * - Phase AP: Attract-Push combos (grapple + boxing glove)
+ * - Phase PIP: Pull-Inversion-Push combos (grapple + inversion + boxing glove)
  * - Phase 1a: Single-cell MP sampling (1..maxMP, no buffs needed)
  * - Phase 1b: Extended range cells (maxMP+1..maxMP+maxMPBuff, with minimal buffs)
+ * - Phase 1c: Movement-ability cells (jump/teleport/both)
  * - Phase 2: Multi-cell pairs (top K cells, both orderings, minimal buffs if needed)
  * - Phase 3: Three-cell combos (top K cells, all 6 orderings, minimal buffs if needed)
  *
@@ -727,7 +735,7 @@ class ComboExplorer {
 	}
 
 	// ════════════════════════════════════════════════════════════
-	// PHASE OTK ESCAPE
+	// PHASE SAFE (constrained end)
 	// ════════════════════════════════════════════════════════════
 
 	/*

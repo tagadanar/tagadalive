@@ -487,9 +487,8 @@ class Damages {
 	}
 
 	/*
-	 * Legacy method for backwards compatibility.
-	 * Returns total damage (dmg + psnDmg) from an enemy item.
-	 * @deprecated Use computeDanger for separated values.
+	 * Returns total damage (dmg + psnDmg) from an enemy item (single scalar, no danger split).
+	 * Use computeDanger when dmg and poison must stay separated.
 	 */
 	static real getDamage(Entity eSource, Entity eTarget, Item item, real ratioDmg, Consequences? conseq) {
 		real dmg = 0.0

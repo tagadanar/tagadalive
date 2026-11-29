@@ -295,17 +295,10 @@ class EffectCache {
 
 	/*
 	 * Effect handlers for snapshot building.
-	 * These mirror the handlers in Consequences but update EffectSnapshot.
+	 * These delegate to EffectHandlers (see SnapshotEffects) and update EffectSnapshot.
 	 * Registered by SnapshotEffects module during include.
 	 */
 	static Map<integer, Function<ItemEffect, Entity, Entity, real, EffectSnapshot => void>> snapshotHandlers = [:]
-
-	/*
-	 * Register a snapshot effect handler
-	 */
-	static void registerHandler(integer effectType, Function<ItemEffect, Entity, Entity, real, EffectSnapshot => void> handler) {
-		snapshotHandlers[effectType] = handler
-	}
 
 	/*
 	 * Register multiple handlers at once

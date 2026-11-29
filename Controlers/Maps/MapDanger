@@ -8,7 +8,7 @@ class MapDanger {
 	static boolean _enemyMapComplete = false
 	static integer _threatTurn = -1
 	static boolean? _selfReachThreat = null // selfReachThreatened() cache, reset by refresh()
-	// cache du danger estimé sur la case, reset à chaque tour, pour la v1 du danger, sera amener à évoluer quand on améliorera la map
+	// cache du danger estimé sur la case, reset à chaque tour
 	static Map<Cell, Danger> _danger = [:] // [cell:danger]
 	static Map<integer, Map<Cell, Danger>> _hash_danger = [:] // [consequences.hash:[cell:danger]]
 	
@@ -16,9 +16,8 @@ class MapDanger {
 	// ne doit pas être reset en début de tour, l'info reste valide, et est lazyloader à la demande.
 	static Map<Item, Map<Cell, Array<Cell>>> _cache_item_targetableCells = [:] // [item:[fromCell:[targetCells]]]
 	
-	// cache contenant pour chaque ally, pour chaque item, pour chauqe case, les cases qu'on peut toucher, en prenant en compte la LOS
-	// doit être refresh à chaque tour, car on prend en compte la LOS
-	// TODO faire des tests de performances quand on rencontrera des problèmes d'opérations, c'est surement nettement + couteux...
+	// Unused since getAlliesDmgMap/getAlliesTargetableCells were removed (2026-11-29). Kept because its
+	// static initializer runs on turn 1: removing it moves the op count (op-moving cleanups need an A/B).
 	static Map<Entity, Map<Item, Map<Cell, Array<Cell>>>> _cache_allies_item_targetableCells = [:] // [ally:[item:[fromCell:[targetCells]]]]
 	
 	// cache pour chaque enemy des maps des cases où il peut tirer
@@ -401,48 +400,6 @@ class MapDanger {
 		}
 	}
 
-	/*
-	 * Pour les cellules accessible par l'allié, initialise un tableau contenant les cases qu'il peut cibler avec l'item passé en paramètre
-	 * @info cette fonction est appelé pour chaque items de l'allié
-	 * @param ally Entity allié
-	 * @item Item item
-	 * @return map de Cells ciblables par l'Entity ally
-	 */
-	static Map<Cell, real> getAlliesDmgMap(Entity ally, Item item){
-		Map<Cell, real> map = [:]//, map_mp = []
-		for(Cell cell:integer dist in ally.reachableCells){
-			if(dist > ally.mp) break
-			var targetableCells = MapDanger.getAlliesTargetableCells(ally, item, cell);
-			for(var c in targetableCells){
-				if(map[c]==null){
-					map[c]=1.0;//coef
-					//map_mp[cell]=dist;
-				}
-			}
-		}
-		//aoe TODO
-		
-		return map // TODO add map_mp
-	}
-
-	/*
-	 * Retourne les Cells pouvant être touché depuis la @cell avec l'@item (prend en compte les los)
-	 * @param item Item
-	 * @param cell une Cellule accesible par l'entité en question
-	 * @return cache sous forme de double tableau
-	 */
-	static Array<Cell> getAlliesTargetableCells(Entity ally, Item item, Cell cell){ // TODO add ignoreleeks to ignore leeks who play before
-		// init du cache si nécessaire
-		if(MapDanger._cache_allies_item_targetableCells[ally]==null) 
-			MapDanger._cache_allies_item_targetableCells[ally] = [:]
-		if(MapDanger._cache_allies_item_targetableCells[ally]![item]==null)
-			MapDanger._cache_allies_item_targetableCells[ally]![item] = [:]
-		if(MapDanger._cache_allies_item_targetableCells[ally]![item]![cell]==null) 
-			MapDanger._cache_allies_item_targetableCells[ally]![item]![cell] = Targets.getTargetableCells(item, cell, [])
-			
-		return MapDanger._cache_allies_item_targetableCells[ally]![item]![cell]!;
-	}
-		
 	
 		
 		

@@ -4,7 +4,8 @@
  * These wrappers fetch base stats and pass them to the shared handlers.
  * The actual logic lives in EffectHandlers (single source of truth).
  *
- * IMPORTANT: These handlers are used ONLY for initial pool scoring (no prior combo effects).
+ * IMPORTANT: These handlers score a single item against a snapshot (initial pool scoring, and
+ * MapTactical's post-move/swap scoring via computeSnapshotForTarget with a baseConseq).
  * Combo building always uses real Consequences with cloned/chained state.
  */
 

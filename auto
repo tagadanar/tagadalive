@@ -1,7 +1,9 @@
 // ════════════════════════════════════════════════════════════════════════════
 // AUTO - Include aggregator for TagadAI combat system
 // ════════════════════════════════════════════════════════════════════════════
-// INCLUDE ORDER MATTERS! Dependencies flow top-to-bottom.
+// INCLUDE ORDER MATTERS! Dependencies flow top-to-bottom for static initializers and
+// include-time statements (handler registration, TargetType.CONVERTER, Stats statics);
+// method bodies resolve late, so forward references inside them compile.
 // Do not reorder without understanding the dependency chain.
 // ════════════════════════════════════════════════════════════════════════════
 
@@ -41,10 +43,9 @@ include('Model/Summons/DefensiveCandidate')
 include('Model/Tactical/MovementCandidate')
 include('Model/Tactical/AttractPushCandidate')
 include('Model/Tactical/PullInversionPushCandidate')
-include('Model/Tactical/PostInversionCellData')
 
 // ────────────────────────────────────────────────────────────────────────────
-// SERVICES: Utilities (no dependencies, needed early)
+// SERVICES: Utilities (Sort, Benchmark)
 // ────────────────────────────────────────────────────────────────────────────
 include('Services/Sort')
 include('Services/Benchmark')
@@ -67,7 +68,6 @@ include('Controlers/Maps/MapCellScore')   // Cell-centric action aggregation (us
 // ────────────────────────────────────────────────────────────────────────────
 // COMBO SYSTEM: Action modeling and consequence simulation
 // ────────────────────────────────────────────────────────────────────────────
-//include('Model/Combos/Jump')
 include('Model/Combos/Danger')
 include('Model/Combos/HealPotential')
 include('Model/Combos/AllyDamagePotential')
@@ -96,7 +96,7 @@ include('Model/Combos/Effects/PassiveEffects')
 
 // ────────────────────────────────────────────────────────────────────────────
 // SCORING SYSTEM: Coefficient calculation and action evaluation
-// Order: Config → EntityCoefs → BattleState → Modifiers → Scoring facade
+// Order: BattleState → ScoringConfig → EntityCoefs → ScoringModifiers → Scoring facade
 // Must be AFTER Consequences (Scoring uses Consequences? parameter type)
 // ────────────────────────────────────────────────────────────────────────────
 include('Controlers/BattleState')
@@ -120,9 +120,6 @@ include('Model/Combos/Effects/SnapshotEffects')
 // ────────────────────────────────────────────────────────────────────────────
 // ALGORITHMS: Search strategies for combo building
 // ────────────────────────────────────────────────────────────────────────────
-include('AI/Algorithms/MCTS')
-include('AI/Algorithms/BeamSearch')
-include('AI/Algorithms/Hybrid')
 include('AI/Algorithms/ActionKnapsack')
 include('AI/Algorithms/ComboBuilder')     // Unified combo construction (uses ActionKnapsack)
 include('AI/Algorithms/ComboExplorer')    // Multi-phase exploration (uses ComboBuilder)
@@ -206,7 +203,7 @@ function init() {
 	Benchmark.stop('Scoring.refresh')
 
 	// MapDanger.refresh() now orchestrates both enemy danger AND ally heal maps
-	// using interleaved round-robin with shared 40% operation budget
+	// using interleaved round-robin with shared 35% operation budget
 	Benchmark.start('MapDanger.refresh')
 	MapDanger.refresh()
 	Benchmark.stop('MapDanger.refresh')
@@ -218,8 +215,6 @@ function init() {
 	BattleState.computeAllAllyDanger()
 	Scoring.refreshAllyDangerCoefs()
 	BattleState.computeAllAllyDamagePotential()
-
-	// MapDamage is now integrated into MapDanger.refresh() (Phase 4)
 
 	Benchmark.start('MapPosition.refresh')
 	MapPosition.refresh()

@@ -18,7 +18,7 @@ class MapAction {
 	static Map<Item, Map<Cell, Array<Action>>> _item_cell_actions // [item:[cell:[actions]]]
 	static Map<Cell, Map<Item, Array<Action>>> _cell_item_actions // [cell:[item:[actions]]]
 	static Map<Cell, Map<Item, Action>> _cell_item_bestAction // [cell:[item:action]]
-	// PTS index: [item][entityId][attackCell] = aimCell for O(1) lookup
+	// Index: [item][entityId][attackCell] = aimCell for O(1) lookup
 	// Unified index - attackCell maps directly to its aimCell (no separate aimCells map)
 	static Map<Item, Map<integer, Map<Cell, Cell>>> _item_entityId_attackCells
 	// Score index: stores best score per (item, entityId, attackCell) - keeps best aimCell
@@ -26,7 +26,7 @@ class MapAction {
 	// Entity items index: entityId -> Set of items that can target this entity (for post-inversion pool)
 	static Map<integer, Set<Item>> _entityTargetedItems
 
-	// Budget: 80% of max operations
+	// Budget: 70% of max operations
 	static final real BUDGET_RATIO = 0.70
 	// Counter for actions created during refresh (for guaranteed minimum)
 	static integer _actionsCreated = 0

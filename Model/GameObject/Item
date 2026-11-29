@@ -46,7 +46,7 @@ class Item {
 	// Default priority for items not in PRIORITIES map
 	static final integer UNKNOWN_PRIORITY = 50
 
-	// Priority groups (suggested consolidation for future reference):
+	// Priority groups (lower plays first; the map below is authoritative):
 	// -1: Antidote (before Liberation - full poison removal)
 	// 0: Debuff removal (Liberation)
 	// 1: Inversion (position swap before summons)
@@ -58,11 +58,21 @@ class Item {
 	// 11-12: Resistance/Wisdom (before heals/armor)
 	// 13: Armor reduction (before main damage)
 	// 14: Armor application
-	// 15-18: Damage, poison, debuffs
-	// 19-20: Heals, damage reflection
+	// 15: Burning (cleans metal before damage)
+	// 16: Self-damage attacks, vulnerability before damage (also Transmutation/Mutation, listed lower)
+	// 17: Main damage
+	// 18-25: Poisons (strongest first), then Superinfection / Ball and chain
+	// 25-27: Debuffs
+	// 28: Nova damage (after damage)
+	// 29-36: Heals, then Serum/Vaccine
+	// 36-37: Buffs, stat buffs
+	// 38: Damage reflection
+	// 39: Movement/utility
+	// 40: Boss chips
+	// 41: Repel, 42: Plants
 	static Map<integer, integer> PRIORITIES = [
 		CHIP_ANTIDOTE: -1,           // Before Liberation - full poison removal
-		CHIP_MANUMISSION: -1,		 // hmmm avant ou après libe ? xD
+		CHIP_MANUMISSION: -1,		 // Before Liberation, like Antidote
 		CHIP_LIBERATION: 0,          // Removes debuffs (after Antidote)
 		CHIP_INVERSION: 1,           // Position swap (before summons)
 		CHIP_LIGHTNING_BULB: 2,      // Summons early (so bulb can receive buffs)
@@ -421,17 +431,6 @@ class Item {
 			if(getWeapon(Fight.self.id)!=this.id) setWeapon(this.id)
 			return useWeaponOnCell(cell.id)
 		} else return useChipOnCell(this.id, cell.id)
-	}
-	
-	/*
-	 * tente d'utiliser l'item
-	 * @param cell cellule de type Cell représentant l'endroit ou je veux utiliser l'Item avec id: (this.id)
-	 */
-	void useItem(Entity entity){
-		if(this.isWeap){
-			if(getWeapon(Fight.self.id)!=this.id) setWeapon(this.id)
-			useWeapon(entity.id)
-		} else useChip(this.id, entity.id)
 	}
 	
 	/*

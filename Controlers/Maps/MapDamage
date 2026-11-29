@@ -38,7 +38,7 @@ class MapDamage {
 
 	/*
 	 * Reset per-turn caches. Called by MapDanger.refresh() at start.
-	 * Note: _cache_item_targetableCells is NOT reset (valid across turns)
+	 * Note: MapDanger._cache_item_targetableCells (shared) is NOT reset (valid across turns)
 	 */
 	static void resetCaches() {
 		_dmg = [:]
@@ -95,18 +95,6 @@ class MapDamage {
 				Item item = offensiveItems[i]
 				_map_ally_item_dmg[ally]![item] = MapDamage.getAllyDmgMap(ally, item)
 			}
-		}
-	}
-
-	/*
-	 * Standalone refresh (for testing or when not using interleaved mode).
-	 * In production, MapDanger.refresh() orchestrates all maps.
-	 */
-	static void refresh() {
-		MapDamage.resetCaches()
-		integer maxItems = MapDamage.collectAllies()
-		for (integer i = 0; i < maxItems; i++) {
-			MapDamage.processRound(i)
 		}
 	}
 
