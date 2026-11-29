@@ -395,10 +395,12 @@ class Fight {
 	static void projectSelfStrBuffs() {
 		// Only against a lone enemy leek (Fight.loneEnemy): in team fights the A/B leaned
 		// negative. Otherwise the fields stay 0 -> no effect.
+		// Only for the first 10 turns: later it freezes both leeks just outside each other's reach
+		// (lvl-10 tournament: draws vs passive enemies -> wins, aggressive matchups unchanged).
 		for (Entity e in Fight.getEnemiesAlive()) {
 			e.castStrGain = 0
 			e.castStrCost = 0
-			if (!Fight.loneEnemy) continue
+			if (!Fight.loneEnemy || getTurn() > 10) continue
 			integer minCost = 1000
 			for (Item item in e.items) {
 				if (item.isDamage && item.cost < minCost) minCost = item.cost
