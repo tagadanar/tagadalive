@@ -221,9 +221,11 @@ class EffectHandlers {
 		// Check notReplaceable (e.g., COVID) - skip if target already has this effect
 		if (effect.notReplaceable && hasEffect) return;
 
-		// Cap duration by enemy antidote availability (min 1: force antidote use + cooldown)
+		// Cap duration by enemy antidote availability (min 1: force antidote use + cooldown).
+		// Level 301 only: below it (imposed tournament builds, e.g. L206 turtles) enemies rarely cleanse
+		// and the 1-turn value left us shielding instead of poisoning (draws); L301 weights are tuned on the cap.
 		integer duration = effect.duration
-		if (!target.isFriend && target.nextAntidote < duration) {
+		if (!target.isFriend && target.nextAntidote < duration && Fight.self.level >= 301) {
 			duration = max(1, target.nextAntidote)
 		}
 		if (duration <= 0) return;
