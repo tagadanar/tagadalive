@@ -801,9 +801,8 @@ class EffectHandlers {
 		// Non-metallic bulbs are nearly worthless vs OTK (die instantly)
 		if (BattleState.enemyHasOTK && bulbType != BULB_METALLIC) duplicateFactor *= 0.2
 
-		// Below level 301 (imposed tournament builds): a rooted chilli is worth a bit less than the x6
-		// a first summon gets in solo
-		if (bulbType == PLANT_CHILLI_PEPPER && Fight.self.level < 301) duplicateFactor *= 5 / 6.0
+		// A rooted chilli is worth a bit less than the x6 a first summon gets in solo
+		if (bulbType == PLANT_CHILLI_PEPPER) duplicateFactor *= 5 / 6.0
 
 		return totalValue * turnFactor * duplicateFactor
 	}
