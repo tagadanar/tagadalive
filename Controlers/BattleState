@@ -19,6 +19,7 @@ class BattleState {
 	static boolean enemyHasStr = false // any enemy has STR >= 200
 	static integer maxEnemyStr = 0     // highest STR among alive enemies (physical threat scale)
 	static boolean enemyHasMgc = false // any enemy has MGC >= 200 (for antidote value)
+	static boolean enemyPsnReady = false // an enemy has a poison item off cooldown next turn (shields don't stop it)
 	static boolean enemyHasSnc = false // any enemy has SNC >= 400 (for dmgReturn value)
 	static boolean enemyHasOTK = false // any enemy has STR >= 400, AGI >= 400, SNC >= 400
 	static boolean enemyHasHighAgi = false // any enemy has AGI >= 800 (bramble value in OTK)
@@ -137,6 +138,7 @@ class BattleState {
 		enemyHasStr = false
 		maxEnemyStr = 0
 		enemyHasMgc = false
+		enemyPsnReady = false
 		enemyHasSnc = false
 		enemyHasOTK = false
 		enemyHasHighAgi = false
@@ -251,6 +253,16 @@ class BattleState {
 			// Check for enemy with significant magic (for antidote value)
 			if (!enemyHasMgc && entity.mgc >= 200) {
 				enemyHasMgc = true
+			}
+			// Poison item ready for its next turn (cd decremented at round start: <= 1 is castable)
+			if (!enemyPsnReady) {
+				for (Item it in entity.items) {
+					if (it.haveCD && getCooldown(it.id, entity.id) > 1) continue
+					for (ItemEffect ef in it.effects) {
+						if (ef.type == EFFECT_POISON) { enemyPsnReady = true; break }
+					}
+					if (enemyPsnReady) break
+				}
 			}
 			// Check for enemy with significant science (for dmgReturn value)
 			if (!enemyHasSnc && entity.snc >= 400) {
