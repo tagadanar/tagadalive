@@ -27,6 +27,7 @@ class ScoringConfig {
 	// === CanDie Thresholds (PLACEHOLDER) ===
 	static real CANDIE_MODIFIER = 1.0
 	static real CANDIE_THRESHOLD = 1.0
+	static real PSN_ANTIDOTE_TURNS = 1.0
 
 	static real getIgnoreDangerRatio(Entity entity) {
 		return 0.5

@@ -221,14 +221,18 @@ class EffectHandlers {
 		// Check notReplaceable (e.g., COVID) - skip if target already has this effect
 		if (effect.notReplaceable && hasEffect) return;
 
-		// Cap duration by enemy antidote availability (min 1: force antidote use + cooldown)
+		// Cap duration by enemy antidote availability (min 1: force antidote use + cooldown).
+		// The simulated poison stops at the antidote, but it is scored for PSN_ANTIDOTE_TURNS turns:
+		// the cleanse costs the enemy TP and cooldown, and not every enemy casts it
 		integer duration = effect.duration
+		real turns = duration
 		if (!target.isFriend && target.nextAntidote < duration) {
 			duration = max(1, target.nextAntidote)
+			turns = min(effect.duration, max(ScoringConfig.PSN_ANTIDOTE_TURNS, target.nextAntidote))
 		}
 		if (duration <= 0) return;
 
-		integer value = EffectCalc.poisonDamage(effect.avg, srcMgc, srcPwr, ratio, duration)
+		integer value = round(effect.avg * (1 + srcMgc / 100.0) * ratio * (1 + srcPwr / 100.0) * turns)
 		EffectOverTime eot = EffectOverTime(effect.item, -value, duration, effect.type)
 		ctx.add(target, Stats.HPTIME, eot)
 
@@ -247,7 +251,7 @@ class EffectHandlers {
 		}
 
 		// Erosion (only 1 turn - often antidoted/liberated)
-		integer erosion = EffectCalc.poisonErosion(value, duration)
+		integer erosion = EffectCalc.poisonErosion(round(value * duration / turns), duration)
 		ctx.add(target, Stats.HPMAX, -erosion)
 		// Inline passive for nova/erosion
 		if (target.hasPassives && passives[EFFECT_NOVA_DAMAGE_TO_MAGIC]) {
