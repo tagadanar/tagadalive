@@ -90,6 +90,8 @@ class Entity {
 	// in _loadCooldowns().
 	real summonPotential = 0.0
 	integer antidoteCD = 5       // CHIP_ANTIDOTE cooldown (5 = no antidote chip, 0-4 = current cd)
+	boolean castAntidote = false // seen on antidote cooldown once this fight
+	static Map<integer, boolean> antidoteSeen = [:]  // entity id -> cast antidote this fight (entities are rebuilt each turn)
 	integer nextAntidote = 5     // Turns until enemy team can antidote this entity (0-5, set by MapDanger)
 	integer liberationCD = 6     // CHIP_LIBERATION cooldown (6 = no liberation chip, 0-5 = current cd)
 	integer nextLiberation = 6   // Turns until enemy team can liberate this entity (0-6, set by MapDanger)
@@ -304,7 +306,7 @@ class Entity {
 				this.summonPotential += ScoringConfig.getSummonLockWeight(getCooldown(item.id, this.id)!)
 			}
 			switch (item.id) {
-				case CHIP_ANTIDOTE: this.antidoteCD = getCooldown(item.id, this.id)!; break;
+				case CHIP_ANTIDOTE: this.antidoteCD = getCooldown(item.id, this.id)!; if (this.antidoteCD > 0) Entity.antidoteSeen[this.id] = true; this.castAntidote = Entity.antidoteSeen[this.id] == true; break;
 				case CHIP_LIBERATION: this.liberationCD = getCooldown(item.id, this.id)!; break;
 				case CHIP_HEMORRHAGE: this.hemorrhageCD = getCooldown(item.id, this.id)!; break;
 				case CHIP_MANUMISSION: this.manumissionCD = getCooldown(item.id, this.id)!; break;

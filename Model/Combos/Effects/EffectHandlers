@@ -222,13 +222,14 @@ class EffectHandlers {
 		if (effect.notReplaceable && hasEffect) return;
 
 		// Cap duration by enemy antidote availability (min 1: force antidote use + cooldown).
-		// The simulated poison stops at the antidote, but it is scored for PSN_ANTIDOTE_TURNS turns:
-		// the cleanse costs the enemy TP and cooldown, and not every enemy casts it
+		// The simulated poison stops at the antidote, but it is scored for PSN_ANTIDOTE_TURNS turns
+		// (the cleanse costs the enemy TP and cooldown, and not every enemy casts it), and for its
+		// full duration against an enemy that has not cleansed once this fight
 		integer duration = effect.duration
 		real turns = duration
 		if (!target.isFriend && target.nextAntidote < duration) {
 			duration = max(1, target.nextAntidote)
-			turns = min(effect.duration, max(ScoringConfig.PSN_ANTIDOTE_TURNS, target.nextAntidote))
+			turns = target.castAntidote ? min(effect.duration, max(ScoringConfig.PSN_ANTIDOTE_TURNS, target.nextAntidote)) : effect.duration
 		}
 		if (duration <= 0) return;
 
