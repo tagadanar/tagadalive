@@ -555,7 +555,8 @@ class MapDanger {
 		}
 		Array<Cell>? cells = byCell[cell]
 		if (cells == null) {
-			cells = Targets.getTargetableCells(item, cell, Fight.allEntitiesId)
+			// Low op budgets: line of sight shared across items (same cells, far fewer lineOfSight calls)
+			cells = getMaxOperations() < 3000000 ? Targets.getTargetableCellsStatic(item, cell) : Targets.getTargetableCells(item, cell, Fight.allEntitiesId)
 			byCell[cell] = cells
 		}
 		return cells
@@ -648,12 +649,21 @@ class MapDanger {
 	 */
 	static void warmupTargetCache() {
 		// Same margin as the teleport warmup: the turn's actions are played, ops left are free
-		integer limit = getMaxOperations() - 150000 - round(Benchmark.lastDisplayOps * 1.5)
+		// Low budgets: the turn's actions are already played, running out here costs nothing
+		boolean low = getMaxOperations() < 3000000
+		integer limit = low ? getMaxOperations() - 30000 : getMaxOperations() - 150000 - round(Benchmark.lastDisplayOps * 1.5)
+		Array<Entity> warmEnemies = []
+		for (Entity we in Fight.getEnemiesAlive()) push(warmEnemies, we)
+		if (low) warmEnemies = arraySort(warmEnemies, (Entity a, Entity b) => integer {
+			return getCellDistance(a.cell.id, Fight.self.cell.id) - getCellDistance(b.cell.id, Fight.self.cell.id)
+		})
 		for (integer pass = 1; pass <= 2; pass++) {
-			for (Entity e in Fight.getEnemiesAlive()) {
+			for (Entity e in warmEnemies) {
 				integer reach = e.mp * pass
 				Map<Cell, integer> cells = pass == 1 ? e.reachableCells : MapPath.getCachedReachableCells(e.cell, reach, e.cellsToIgnore)
 				for (Item item in e.offensiveItems) {
+					// Low budgets: skip items out of reach even after both sides move a full turn again
+					if (low && getCellDistance(e.cell.id, Fight.self.cell.id) > 2 * e.mp + 2 * Fight.self.mp + item.maxRange + (_AREA_RADIUS[item.area] ?? 99)) continue
 					for (Cell cell : integer dist in cells) {
 						if (dist > reach) break
 						if (getOperations() > limit) return;

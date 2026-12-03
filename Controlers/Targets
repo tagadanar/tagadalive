@@ -329,6 +329,78 @@ class Targets{
 		}
 	];
 
+	/*
+	 * Same result as getTargetableCells(item, cell, Fight.allEntitiesId) (cells that can target `cell`
+	 * with `item`, entities ignored), but line of sight between two cells is computed once per fight
+	 * and shared by every item: each item only filters the cell's distance-ordered ring by shape/range.
+	 * O(cells within maxRange) per call, plus one lineOfSight per new pair.
+	 */
+	static Array<Cell> getTargetableCellsStatic(Item item, Cell cell) {
+		integer maxR = item.maxRange
+		if (cell.ringR < maxR) Targets._extendRing(cell, maxR)
+		Array<Cell> ring = cell.ring!
+		Array<integer> start = cell.ringStart!
+		Array<integer> los = cell.ringLos!
+		integer lt = item.launchType
+		boolean needLos = item.needLOS
+		integer cx = cell.x
+		integer cy = cell.y
+		Array<Cell> result = []
+		integer end = start[maxR + 1]
+		for (integer i = start[item.minRange]; i < end; i++) {
+			Cell c = ring[i]
+			if (lt != LAUNCH_TYPE_CIRCLE) {
+				integer ax = abs(c.x - cx)
+				integer ay = abs(c.y - cy)
+				if (lt == LAUNCH_TYPE_LINE) { if (ax != 0 && ay != 0) continue }
+				else if (lt == LAUNCH_TYPE_DIAGONAL) { if (ax != ay) continue }
+				else if (lt == LAUNCH_TYPE_STAR) { if (ax != ay && ax != 0 && ay != 0) continue }
+				else if (lt == LAUNCH_TYPE_STAR_INVERTED) { if (ax == ay || ax == 0 || ay == 0) continue }
+				else if (lt == LAUNCH_TYPE_DIAGONAL_INVERTED) { if (ax == ay) continue }
+				else if (lt == LAUNCH_TYPE_LINE_INVERTED) { if (ax == 0 || ay == 0) continue }
+				else return Targets.getTargetableCells(item, cell, Fight.allEntitiesId)
+			}
+			if (needLos) {
+				integer l = los[i]
+				if (l == 0) {
+					l = lineOfSight(c.id, cell.id, Fight.allEntitiesId) ? 1 : 2
+					los[i] = l
+				}
+				if (l == 2) continue
+			}
+			push(result, c)
+		}
+		return result
+	}
+
+	static void _extendRing(Cell cell, integer r) {
+		if (cell.ring == null) {
+			cell.ring = []
+			cell.ringStart = [0]
+			cell.ringLos = []
+		}
+		Array<Cell> ring = cell.ring!
+		Array<integer> start = cell.ringStart!
+		Array<integer> los = cell.ringLos!
+		pop(start) // end marker, pushed back below
+		for (integer d = cell.ringR + 1; d <= r; d++) {
+			push(start, count(ring))
+			for (integer dx = -d; dx <= d; dx++) {
+				integer ady = d - abs(dx)
+				Map<integer, Cell>? col = Board.cellsXY[cell.x + dx]
+				if (col == null) continue
+				Cell? c1 = col[cell.y + ady]
+				if (c1 != null && c1.isNotWall) { push(ring, c1); push(los, 0) }
+				if (ady != 0) {
+					Cell? c2 = col[cell.y - ady]
+					if (c2 != null && c2.isNotWall) { push(ring, c2); push(los, 0) }
+				}
+			}
+		}
+		push(start, count(ring))
+		cell.ringR = r
+	}
+
 	// Same launch shapes as getCellsToUseItemOnCell (both dispatch to Targets.launchType), but occupied cells count as targetable (we want to know if we can shoot them).
 	static Array<Cell> getTargetableCells(Item item, Cell cell, Array<integer> entitiesIdToIgnore){
 		if (Targets.launchType[item.launchType] == null) {

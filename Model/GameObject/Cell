@@ -12,6 +12,13 @@ class Cell {
 	integer x
 	integer y
 	Map<integer, Set<Cell>> _AREAS = [:]
+	// Targets.getTargetableCellsStatic: non-wall cells around this one by distance (fight-long, lazy).
+	// ringStart[d] = index of the first cell at distance >= d (last entry = end); ringLos[i]: 0 unknown,
+	// 1 line of sight from ring[i] to this cell ignoring entities, 2 none.
+	Array<Cell>? ring = null
+	Array<integer>? ringStart = null
+	Array<integer>? ringLos = null
+	integer ringR = -1
 
 	constructor(integer id){
 		this.id = id
