@@ -75,6 +75,8 @@ class MapSupport {
 			Array<Item>? supportItems = _ally_support_items[ally]
 			if (supportItems != null && i < count(supportItems)) {
 				Item item = supportItems[i]
+				if (getOperations() > MapDanger._lowOpsStop) return;
+				if (MapDanger.outOfReach(ally, item)) continue
 				_map_ally_item_heal[ally]![item] = MapSupport.getAllySupportMap(ally, item)
 			}
 		}

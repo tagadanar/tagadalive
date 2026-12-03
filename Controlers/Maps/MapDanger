@@ -14,7 +14,26 @@ class MapDanger {
 	
 	// cache contenant pour chaque item, pour chaque case, les cases qu'on peut toucher si rien ne bloque la LOS
 	// ne doit pas être reset en début de tour, l'info reste valide, et est lazyloader à la demande.
+	// Low op budgets (1-core leeks): the danger/support/damage map rounds stop at this many ops
+	// instead of crashing the turn (45 % of the budget below 3M, never above). Set by refresh().
+	static integer _lowOpsStop = 0
+
 	static Map<Item, Map<Cell, Array<Cell>>> _cache_item_targetableCells = [:] // [item:[fromCell:[targetCells]]]
+
+	// Manhattan radius of each area type around the target cell (generator Area.TYPE_*). Laser line and
+	// first-in-line stay within the max range. Absent (enemies/allies-wide areas, unknown): never out of reach.
+	static Map<integer, integer> _AREA_RADIUS = [1: 0, 2: 0, 3: 1, 4: 2, 5: 3, 6: 2, 7: 3, 8: 2, 9: 4, 10: 6, 11: 2, 12: 4, 13: 0]
+
+	/*
+	 * Low op budgets only: true when entity `e` cannot use `item` on any cell we can move to this turn (no path is shorter than the cell distance). Entities that can jump,
+	 * teleport or grapple reach further than their MP and are never skipped.
+	 */
+	static boolean outOfReach(Entity e, Item item) {
+		if (_lowOpsStop > getMaxOperations() || e.jumpItem != null || e.teleportItem != null || e.grappleItem != null) return false
+		integer? radius = _AREA_RADIUS[item.area]
+		if (radius == null) return false
+		return getCellDistance(e.cell.id, Fight.self.cell.id) > e.mp + Fight.self.mp + item.maxRange + radius
+	}
 	
 	// Unused since getAlliesDmgMap/getAlliesTargetableCells were removed (2026-11-29). Kept because its
 	// static initializer runs on turn 1: removing it moves the op count (op-moving cleanups need an A/B).
@@ -63,6 +82,7 @@ class MapDanger {
 		_enemyMapComplete = false
 		_selfReachThreat = null
 		_threatTurn = getTurn()
+		_lowOpsStop = getMaxOperations() < 3000000 ? (getMaxOperations() * 0.45) as integer : getMaxOperations() * 2
 		_danger = [:]
 		_hash_danger = [:]
 		_map_entity_item_danger = [:]
@@ -288,6 +308,8 @@ class MapDanger {
 		for(Entity e in enemies){
 			if(i < count(e.offensiveItems)){
 				Item item = e.offensiveItems[i]
+				if (getOperations() > MapDanger._lowOpsStop) return;
+				if (MapDanger.outOfReach(e, item)) continue
 				integer opsBefore = getOperations()
 				_map_entity_item_danger[e]![item] = MapDanger.getEnemiesDmgMap(e, item)
 				MapDanger._recordItemCost(item, e, getOperations() - opsBefore)

@@ -93,6 +93,8 @@ class MapDamage {
 			Array<Item>? offensiveItems = _ally_offensive_items[ally]
 			if (offensiveItems != null && i < count(offensiveItems)) {
 				Item item = offensiveItems[i]
+				if (getOperations() > MapDanger._lowOpsStop) return;
+				if (MapDanger.outOfReach(ally, item)) continue
 				_map_ally_item_dmg[ally]![item] = MapDamage.getAllyDmgMap(ally, item)
 			}
 		}
