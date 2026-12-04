@@ -11,6 +11,12 @@ class MapDanger {
 	// cache du danger estimé sur la case, reset à chaque tour
 	static Map<Cell, Danger> _danger = [:] // [cell:danger]
 	static Map<integer, Map<Cell, Danger>> _hash_danger = [:] // [consequences.hash:[cell:danger]]
+	// Enemy inversion: for each enemy with the chip ready, the cells it can stand on (walk) to swap
+	// with self standing on X. getCellDanger(X) is the worst of X and those landings. Reset each turn.
+	static Map<Entity, Map<Cell, Array<Cell>>> _swapLanding = [:] // [enemy:[X:[landing cells]]]
+	static Map<Entity, Map<Cell, Cell>> _swapWorst = [:] // [enemy:[X:its worst landing, consequences ignored]]
+	static Map<Cell, Danger> _swap_danger = [:] // getCellDanger cache of swap-exposed cells
+	static Map<integer, Map<Cell, Danger>> _hash_swap_danger = [:]
 	
 	// cache contenant pour chaque item, pour chaque case, les cases qu'on peut toucher si rien ne bloque la LOS
 	// ne doit pas être reset en début de tour, l'info reste valide, et est lazyloader à la demande.
@@ -85,6 +91,10 @@ class MapDanger {
 		_lowOpsStop = getMaxOperations() < 3000000 ? (getMaxOperations() * 0.45) as integer : getMaxOperations() * 2
 		_danger = [:]
 		_hash_danger = [:]
+		_swapLanding = [:]
+		_swapWorst = [:]
+		_swap_danger = [:]
+		_hash_swap_danger = [:]
 		_map_entity_item_danger = [:]
 		_map_entity_item_mp = [:]
 		_map_entity_item_jump = [:]
@@ -201,6 +211,14 @@ class MapDanger {
 				MapDanger._flushDangerStats()
 				return
 			}
+		}
+
+		// Enemy inversions: where each can swap us to (needs the complete enemy maps to price it)
+		MapDanger._buildSwapLandings(enemies)
+		if(getOperations() > dangerBudget){
+			MapDanger._logEarlyExit("Swap", enemyRound, maxEnemyItems, allySupportRound, maxAllySupport, allyDamageRound, maxAllyDamage, enemies)
+			MapDanger._flushDangerStats()
+			return
 		}
 
 		// ═══════════════════════════════════════════════════════════════════
@@ -376,7 +394,7 @@ class MapDanger {
 	static boolean selfReachThreatened() {
 		if (_threatTurn != getTurn() || !_enemyMapComplete) return true
 		if (_selfReachThreat != null) return _selfReachThreat!
-		boolean threat = Fight.self.teleportCD <= 0 && Fight.self.teleportItem != null
+		boolean threat = Fight.self.teleportCD <= 0 && Fight.self.teleportItem != null || mapSize(_swapLanding) > 0
 		Map<Cell, integer> reach = Fight.self.reachableCellsJump
 		for (Entity e : Map<Item, Map<Cell, real>> itemMaps in _map_entity_item_danger) {
 			if (threat) break
@@ -401,6 +419,58 @@ class MapDanger {
 	 * @return un objet <Danger>
 	 */
 	static Danger getCellDanger(Cell cell, Consequences? consequences) {
+		if (mapSize(_swapLanding) == 0) return MapDanger._getBaseDanger(cell, consequences)
+		boolean hashed = consequences && consequences.isAlteringDanger
+		integer key = hashed ? consequences!.hashcode * 997 + consequences!.dangerMPHash : 0
+		Map<Cell, Danger>? bucket = hashed ? _hash_swap_danger[key] : _swap_danger
+		if (bucket == null) {
+			bucket = [:]
+			_hash_swap_danger[key] = bucket
+		}
+		Danger? cached = bucket[cell]
+		if (cached != null) return cached
+
+		Danger worst = MapDanger._getBaseDanger(cell, consequences)
+		// Op guard: the landings cost a danger each, never worth crashing the turn
+		if (getOperations() > getMaxOperations() * 0.85) return worst
+		for (Entity e : Map<Cell, Array<Cell>> landings in _swapLanding) {
+			Array<Cell>? lands = landings[cell]
+			if (lands == null) continue
+			// Our combo kills it, makes it Dense (no swap chip) or leaves it short of the TP
+			if (consequences && (consequences.isKilled(e) || consequences.isDense(e) || e.getCurrentTP(consequences) < e.inversionItem!.cost)) continue
+			// Its worst landing is picked on the turn-start danger (each landing priced once a turn),
+			// then priced again under the combo's consequences
+			Map<Cell, Cell> worstOf = _swapWorst[e]!
+			Cell? w = worstOf[cell]
+			if (w == null) {
+				real best = 0.0
+				for (Cell c in lands) {
+					real sc = MapDanger._getBaseDanger(c, null).score
+					if (w == null || sc < best) { w = c; best = sc }
+				}
+				worstOf[cell] = w!
+			}
+			Danger d = MapDanger._getBaseDanger(w!, consequences)
+			if (d.score < worst.score) worst = d
+		}
+		Danger res = worst
+		if (worst.cell.id != cell.id) {
+			// Swapped onto worst.cell: its danger, scored for the cell we stand on
+			res = Danger(cell, worst.dmg, worst.psnDmg, worst.combo + " swap" + worst.cell.id, consequences)
+			res.exposesEnemy = worst.exposesEnemy
+			res.tpShackle = worst.tpShackle
+			res.mpShackle = worst.mpShackle
+			res.shackleScore = worst.shackleScore
+			res.score = worst.score
+		}
+		bucket[cell] = res
+		return res
+	}
+
+	/*
+	 * Danger of standing on `cell` at the end of our turn, swaps ignored (computeDanger, cached).
+	 */
+	static Danger _getBaseDanger(Cell cell, Consequences? consequences) {
 		if(consequences && consequences.isAlteringDanger){
 			integer key = consequences.hashcode * 997 + consequences.dangerMPHash
 			Map<Cell, Danger>? bucket = _hash_danger[key]
@@ -425,6 +495,35 @@ class MapDanger {
 	
 		
 		
+	/*
+	 * Enemy inversion landings: for each enemy with the chip off cooldown (<= 1: it plays before our
+	 * next turn), every cell C it can walk to, and every cell X its inversion targets from C: standing
+	 * on X, we can end up on C. Skipped when self is Dense (cannot be swapped) or out of its reach
+	 * (enemy MP + chip range + our MP). O(inverters x walk cells x inversion targets), the targetable
+	 * cells cached all fight.
+	 */
+	static void _buildSwapLandings(Array<Entity> enemies) {
+		if (Fight.self.isDense) return;
+		Cell selfCell = Fight.self.cell
+		integer selfReach = Fight.self.mp + (Fight.self.jumpItem != null ? Fight.self.jumpItem!.maxRange : 0)
+		for (Entity e in enemies) {
+			if (e.inversionCD > 1 || e.inversionItem == null) continue
+			Item inv = e.inversionItem!
+			if (getCellDistance(e.cell.id, selfCell.id) > e.mp + inv.maxRange + selfReach) continue
+			Map<Cell, Array<Cell>> landings = [:]
+			for (Cell c : integer dist in e.reachableCells) {
+				if (dist > e.mp) break
+				for (Cell x in MapDanger.getCachedTargetableCells(inv, c)) {
+					Array<Cell>? lands = landings[x]
+					if (lands == null) landings[x] = [c]
+					else push(lands, c)
+				}
+			}
+			_swapLanding[e] = landings
+			_swapWorst[e] = [:]
+		}
+	}
+
 	/*
 	 * Pour les cellules accessible par l'ennemi, initialise un tableau contenant les cases qu'il peut cibler avec l'item passé en paramètre
 	 * @info cette fonction est appelé pour chaque items de l'ennemi'

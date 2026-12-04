@@ -110,6 +110,8 @@ class Entity {
 	Item? teleportItem = null    // CHIP_TELEPORTATION item reference
 	integer grappleCD = 4        // CHIP_GRAPPLE cooldown (4 = no chip, 0-3 = current cd)
 	Item? grappleItem = null     // CHIP_GRAPPLE item reference (for melee range extension in MapDanger)
+	integer inversionCD = 5      // CHIP_INVERSION cooldown (5 = no chip, 0-4 = current cd)
+	Item? inversionItem = null   // CHIP_INVERSION item reference (enemy swap landings in MapDanger)
 	boolean canDie = false       // Set by BattleState: danger >= life * CANDIE_THRESHOLD
 	boolean isOTK = false        // Entity has OTK potential (high STR + AGI + SNC)
 	boolean willBeDead = false   // Poison will kill before anyone can antidote (set by MapDanger)
@@ -287,6 +289,8 @@ class Entity {
 		this.teleportItem = null
 		this.grappleCD = 4
 		this.grappleItem = null
+		this.inversionCD = 5
+		this.inversionItem = null
 		this._loadCooldowns()
 		this.loadEffects()
 		this.psnlife = this.life - this.psnTurn
@@ -314,6 +318,7 @@ class Entity {
 				case CHIP_JUMP: this.jumpCD = getCooldown(item.id, this.id)!; this.jumpItem = item; break;
 				case CHIP_TELEPORTATION: this.teleportCD = getCooldown(item.id, this.id)!; this.teleportItem = item; break;
 				case CHIP_GRAPPLE: this.grappleCD = getCooldown(item.id, this.id)!; this.grappleItem = item; break;
+				case CHIP_INVERSION: this.inversionCD = getCooldown(item.id, this.id)!; this.inversionItem = item; break;
 			}
 		}
 	}
@@ -425,6 +430,8 @@ class Entity {
 			this.jumpItem = null
 			this.teleportCD = 11
 			this.teleportItem = null
+			this.inversionCD = 5
+			this.inversionItem = null
 		}
 	}
 
