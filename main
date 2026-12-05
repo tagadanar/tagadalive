@@ -51,7 +51,7 @@ if (!MapPath._teleportCacheComplete && MapPath._teleportMaxRange > 0
 }
 
 // Warmup the enemies' target-cell cache (next turns' MapDanger) with what the teleport warmup left
-if (MapDanger.WARMUP || getMaxOperations() < 3000000) MapDanger.warmupTargetCache()
+if (MapDanger.WARMUP || getMaxOperations() < 10000000) MapDanger.warmupTargetCache()
 
 // Collect cooldowns at END of turn (after actions)
 Benchmark.collectCooldownsEnd(Fight.self.items, Fight.self.id)

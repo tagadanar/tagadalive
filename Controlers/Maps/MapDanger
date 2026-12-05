@@ -21,7 +21,7 @@ class MapDanger {
 	// cache contenant pour chaque item, pour chaque case, les cases qu'on peut toucher si rien ne bloque la LOS
 	// ne doit pas être reset en début de tour, l'info reste valide, et est lazyloader à la demande.
 	// Low op budgets (1-core leeks): the danger/support/damage map rounds stop at this many ops
-	// instead of crashing the turn (45 % of the budget below 3M, never above). Set by refresh().
+	// instead of crashing the turn (45 % of the budget below 10M, never above). Set by refresh().
 	static integer _lowOpsStop = 0
 
 	static Map<Item, Map<Cell, Array<Cell>>> _cache_item_targetableCells = [:] // [item:[fromCell:[targetCells]]]
@@ -88,7 +88,7 @@ class MapDanger {
 		_enemyMapComplete = false
 		_selfReachThreat = null
 		_threatTurn = getTurn()
-		_lowOpsStop = getMaxOperations() < 3000000 ? (getMaxOperations() * 0.45) as integer : getMaxOperations() * 2
+		_lowOpsStop = getMaxOperations() < 10000000 ? (getMaxOperations() * 0.45) as integer : getMaxOperations() * 2
 		_danger = [:]
 		_hash_danger = [:]
 		_swapLanding = [:]
@@ -655,7 +655,7 @@ class MapDanger {
 		Array<Cell>? cells = byCell[cell]
 		if (cells == null) {
 			// Low op budgets: line of sight shared across items (same cells, far fewer lineOfSight calls)
-			cells = getMaxOperations() < 3000000 ? Targets.getTargetableCellsStatic(item, cell) : Targets.getTargetableCells(item, cell, Fight.allEntitiesId)
+			cells = getMaxOperations() < 10000000 ? Targets.getTargetableCellsStatic(item, cell) : Targets.getTargetableCells(item, cell, Fight.allEntitiesId)
 			byCell[cell] = cells
 		}
 		return cells
@@ -749,7 +749,7 @@ class MapDanger {
 	static void warmupTargetCache() {
 		// Same margin as the teleport warmup: the turn's actions are played, ops left are free
 		// Low budgets: the turn's actions are already played, running out here costs nothing
-		boolean low = getMaxOperations() < 3000000
+		boolean low = getMaxOperations() < 10000000
 		integer limit = low ? getMaxOperations() - 30000 : getMaxOperations() - 150000 - round(Benchmark.lastDisplayOps * 1.5)
 		Array<Entity> warmEnemies = []
 		for (Entity we in Fight.getEnemiesAlive()) push(warmEnemies, we)
