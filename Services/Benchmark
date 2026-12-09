@@ -20,6 +20,7 @@ class Benchmark{
 	// `final` + literal makes this a compile-time constant: the guards cost 0 ops
 	// and the dead branches are dropped from the generated code.
 	static final boolean DEBUG_VERBOSE = false
+	static final boolean DEBUG_BUFFSCALE = false
 
 	// Gates the start()/stop() profiler. While false both methods fold to empty
 	// and every call site is erased at compile time (42 ops per pair saved).
