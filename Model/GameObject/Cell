@@ -44,11 +44,12 @@ class Cell {
 	 * Initialise les cellules voisines
 	 */
 	void initNeighbors(){
+		Map<integer, Cell> c0 = Board.cellsXY[this.x]!
 		Set<Cell> result = <>
 
-		Cell? c = Board.cellsXY[this.x]![this.y-1];
+		Cell? c = c0[this.y-1];
 		if(c != null && c.isNotWall) setPut(result, c);
-		c = Board.cellsXY[this.x]![this.y+1];
+		c = c0[this.y+1];
 		if(c != null && c.isNotWall) setPut(result, c);
 		c = Board.cellsXY[this.x-1]![this.y];
 		if(c != null && c.isNotWall) setPut(result, c);
@@ -102,6 +103,14 @@ class Cell {
 	 * C'est long et pas joli, on pourrait faire plus concis avec des for surement, mais là c'est relativement opti en opération
 	 */
 	void initAreas(){
+		integer y = this.y
+		Map<integer, Cell> cM3 = Board.cellsXY[this.x-3]!
+		Map<integer, Cell> cM2 = Board.cellsXY[this.x-2]!
+		Map<integer, Cell> cM1 = Board.cellsXY[this.x-1]!
+		Map<integer, Cell> c0 = Board.cellsXY[this.x]!
+		Map<integer, Cell> cP1 = Board.cellsXY[this.x+1]!
+		Map<integer, Cell> cP2 = Board.cellsXY[this.x+2]!
+		Map<integer, Cell> cP3 = Board.cellsXY[this.x+3]!
 		Set<Cell> result = <this>
 		// AREA_POINT
 		_AREAS[AREA_POINT] = <this>
@@ -114,137 +123,137 @@ class Cell {
 		_AREAS[AREA_CIRCLE_1] = clone(result) as Set<Cell>
 		
 		// AREA_PLUS_2
-		Cell? c = Board.cellsXY[this.x]![this.y-2];
+		Cell? c = c0[y-2];
 		if(c!=null && c.isNotWall) setPut(result, c);
-		c = Board.cellsXY[this.x]![this.y+2];
+		c = c0[y+2];
 		if(c!=null && c.isNotWall) setPut(result, c);
-		c = Board.cellsXY[this.x-2]![this.y];
+		c = cM2[y];
 		if(c!=null && c.isNotWall) setPut(result, c);
-		c = Board.cellsXY[this.x+2]![this.y];
+		c = cP2[y];
 		if(c!=null && c.isNotWall) setPut(result, c);
 		_AREAS[AREA_PLUS_2] = clone(result) as Set<Cell>
 		
 		// AREA_CIRCLE_2
-		c = Board.cellsXY[this.x+1]![this.y-1];
+		c = cP1[y-1];
 		if(c!=null && c.isNotWall) setPut(result, c);
-		c = Board.cellsXY[this.x+1]![this.y+1];
+		c = cP1[y+1];
 		if(c!=null && c.isNotWall) setPut(result, c);
-		c = Board.cellsXY[this.x-1]![this.y-1];
+		c = cM1[y-1];
 		if(c!=null && c.isNotWall) setPut(result, c);
-		c = Board.cellsXY[this.x-1]![this.y+1];
+		c = cM1[y+1];
 		if(c!=null && c.isNotWall) setPut(result, c);
 		_AREAS[AREA_CIRCLE_2] = clone(result) as Set<Cell>
 		
 		// AREA_CIRCLE_3
-		c = Board.cellsXY[this.x+2]![this.y-1];
+		c = cP2[y-1];
 		if(c!=null && c.isNotWall) setPut(result, c);
-		c = Board.cellsXY[this.x+2]![this.y+1];
+		c = cP2[y+1];
 		if(c!=null && c.isNotWall) setPut(result, c);
-		c = Board.cellsXY[this.x+1]![this.y-2];
+		c = cP1[y-2];
 		if(c!=null && c.isNotWall) setPut(result, c);
-		c = Board.cellsXY[this.x+1]![this.y+2];
+		c = cP1[y+2];
 		if(c!=null && c.isNotWall) setPut(result, c);
-		c = Board.cellsXY[this.x-1]![this.y-2];
+		c = cM1[y-2];
 		if(c!=null && c.isNotWall) setPut(result, c);
-		c = Board.cellsXY[this.x-1]![this.y+2];
+		c = cM1[y+2];
 		if(c!=null && c.isNotWall) setPut(result, c);
-		c = Board.cellsXY[this.x-2]![this.y-1];
+		c = cM2[y-1];
 		if(c!=null && c.isNotWall) setPut(result, c);
-		c = Board.cellsXY[this.x-2]![this.y+1];
+		c = cM2[y+1];
 		if(c!=null && c.isNotWall) setPut(result, c);
-		c = Board.cellsXY[this.x]![this.y-3];
+		c = c0[y-3];
 		if(c!=null && c.isNotWall) setPut(result, c);
-		c = Board.cellsXY[this.x]![this.y+3];
+		c = c0[y+3];
 		if(c!=null && c.isNotWall) setPut(result, c);
-		c = Board.cellsXY[this.x-3]![this.y];
+		c = cM3[y];
 		if(c!=null && c.isNotWall) setPut(result, c);
-		c = Board.cellsXY[this.x+3]![this.y];
+		c = cP3[y];
 		if(c!=null && c.isNotWall) setPut(result, c);
 		_AREAS[AREA_CIRCLE_3] = clone(result) as Set<Cell>
 		
 		// AREA_PLUS_3
 		result = clone(_AREAS[AREA_PLUS_2]) as Set<Cell>
-		c = Board.cellsXY[this.x]![this.y-3];
+		c = c0[y-3];
 		if(c!=null && c.isNotWall) setPut(result, c);
-		c = Board.cellsXY[this.x]![this.y+3];
+		c = c0[y+3];
 		if(c!=null && c.isNotWall) setPut(result, c);
-		c = Board.cellsXY[this.x-3]![this.y];
+		c = cM3[y];
 		if(c!=null && c.isNotWall) setPut(result, c);
-		c = Board.cellsXY[this.x+3]![this.y];
+		c = cP3[y];
 		if(c!=null && c.isNotWall) setPut(result, c);
 		_AREAS[AREA_PLUS_3] = result
 		
 		// AREA_SQUARE_1
 		result = clone(_AREAS[AREA_CIRCLE_1]) as Set<Cell>
-		c = Board.cellsXY[this.x-1]![this.y+1];
+		c = cM1[y+1];
 		if(c!=null && c.isNotWall) setPut(result, c);
-		c = Board.cellsXY[this.x+1]![this.y+1];
+		c = cP1[y+1];
 		if(c!=null && c.isNotWall) setPut(result, c);
-		c = Board.cellsXY[this.x+1]![this.y-1];
+		c = cP1[y-1];
 		if(c!=null && c.isNotWall) setPut(result, c);
-		c = Board.cellsXY[this.x-1]![this.y-1];
+		c = cM1[y-1];
 		if(c!=null && c.isNotWall) setPut(result, c);
 		_AREAS[AREA_SQUARE_1] = result
 		
 		// AREA_SQUARE_2
 		result = clone(_AREAS[AREA_CIRCLE_2]) as Set<Cell>
-		c = Board.cellsXY[this.x+2]![this.y-1];
+		c = cP2[y-1];
 		if(c!=null && c.isNotWall) setPut(result, c);
-		c = Board.cellsXY[this.x+2]![this.y+1];
+		c = cP2[y+1];
 		if(c!=null && c.isNotWall) setPut(result, c);
-		c = Board.cellsXY[this.x+1]![this.y-2];
+		c = cP1[y-2];
 		if(c!=null && c.isNotWall) setPut(result, c);
-		c = Board.cellsXY[this.x+1]![this.y+2];
+		c = cP1[y+2];
 		if(c!=null && c.isNotWall) setPut(result, c);
-		c = Board.cellsXY[this.x-1]![this.y-2];
+		c = cM1[y-2];
 		if(c!=null && c.isNotWall) setPut(result, c);
-		c = Board.cellsXY[this.x-1]![this.y+2];
+		c = cM1[y+2];
 		if(c!=null && c.isNotWall) setPut(result, c);
-		c = Board.cellsXY[this.x-2]![this.y-1];
+		c = cM2[y-1];
 		if(c!=null && c.isNotWall) setPut(result, c);
-		c = Board.cellsXY[this.x-2]![this.y+1];
+		c = cM2[y+1];
 		if(c!=null && c.isNotWall) setPut(result, c);
-		c = Board.cellsXY[this.x-2]![this.y+2];
+		c = cM2[y+2];
 		if(c!=null && c.isNotWall) setPut(result, c);
-		c = Board.cellsXY[this.x-2]![this.y-2];
+		c = cM2[y-2];
 		if(c!=null && c.isNotWall) setPut(result, c);
-		c = Board.cellsXY[this.x+2]![this.y-2];
+		c = cP2[y-2];
 		if(c!=null && c.isNotWall) setPut(result, c);
-		c = Board.cellsXY[this.x+2]![this.y+2];
+		c = cP2[y+2];
 		if(c!=null && c.isNotWall) setPut(result, c);
 		_AREAS[AREA_SQUARE_2] = result
 
 		result = <this>
 		// AREA_X_1
-		c = Board.cellsXY[this.x-1]![this.y+1];
+		c = cM1[y+1];
 		if(c!=null && c.isNotWall) setPut(result, c);
-		c = Board.cellsXY[this.x+1]![this.y+1];
+		c = cP1[y+1];
 		if(c!=null && c.isNotWall) setPut(result, c);
-		c = Board.cellsXY[this.x+1]![this.y-1];
+		c = cP1[y-1];
 		if(c!=null && c.isNotWall) setPut(result, c);
-		c = Board.cellsXY[this.x-1]![this.y-1];
+		c = cM1[y-1];
 		if(c!=null && c.isNotWall) setPut(result, c);
 		_AREAS[AREA_X_1] = clone(result) as Set<Cell>
 
 		// AREA_X_2
-		c = Board.cellsXY[this.x-2]![this.y+2];
+		c = cM2[y+2];
 		if(c!=null && c.isNotWall) setPut(result, c);
-		c = Board.cellsXY[this.x-2]![this.y-2];
+		c = cM2[y-2];
 		if(c!=null && c.isNotWall) setPut(result, c);
-		c = Board.cellsXY[this.x+2]![this.y-2];
+		c = cP2[y-2];
 		if(c!=null && c.isNotWall) setPut(result, c);
-		c = Board.cellsXY[this.x+2]![this.y+2];
+		c = cP2[y+2];
 		if(c!=null && c.isNotWall) setPut(result, c);
 		_AREAS[AREA_X_2] = clone(result) as Set<Cell>
 
 		// AREA_X_3
-		c = Board.cellsXY[this.x-3]![this.y+3];
+		c = cM3[y+3];
 		if(c!=null && c.isNotWall) setPut(result, c);
-		c = Board.cellsXY[this.x-3]![this.y-3];
+		c = cM3[y-3];
 		if(c!=null && c.isNotWall) setPut(result, c);
-		c = Board.cellsXY[this.x+3]![this.y-3];
+		c = cP3[y-3];
 		if(c!=null && c.isNotWall) setPut(result, c);
-		c = Board.cellsXY[this.x+3]![this.y+3];
+		c = cP3[y+3];
 		if(c!=null && c.isNotWall) setPut(result, c);
 		_AREAS[AREA_X_3] = result
 	}
