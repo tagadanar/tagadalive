@@ -20,14 +20,16 @@ class MapPath{
 		Map<Cell, integer> stack = clone(cells, 2) as Map<Cell, integer>
 		Map<Cell, integer> tmp = clone(cells, 2) as Map<Cell, integer>
 		Map<Cell, integer> next = [:]
+		Map<Cell, Entity> occupied = Board.entityCells
 		while(mp-->0){
 			for(Cell currentWorkingCell: integer dist in tmp){
+				integer nd = dist + 1
 				for(Cell c in currentWorkingCell.neighbors){
 					if(stack[c] == null
-					   && (!Board.entityCells[c] || setContains(ignoreCells, c))
+					   && (!occupied[c] || setContains(ignoreCells, c))
 					   && !setContains(newObstacles, c)){
-						stack[c] = dist+1
-						next[c] = dist+1
+						stack[c] = nd
+						next[c] = nd
 					}
 				}
 			}
