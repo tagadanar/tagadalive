@@ -34,6 +34,8 @@ class Benchmark{
 	// registers: reading/appending a register that grows every fight cost real
 	// operations and perturbed the op-budget-truncated search).
 	static final boolean DANGER_STATS = false
+	// MapDanger early-exit line: per-entity item counts (name:done/total), ~4-6k ops a line in 8v8
+	static final boolean DEBUG_EARLY_EXIT_STATS = false
 
 	static Map<string, integer> _count_func = [:]
 	static Map<string, integer> _cumul_func = [:]

@@ -401,26 +401,30 @@ class MapDanger {
 	 * Log early exit with phase info and stats
 	 */
 	static void _logEarlyExit(string phase, integer enemyRound, integer maxEnemy, integer allySupportRound, integer maxAllySupport, integer allyDamageRound, integer maxAllyDamage, Array<Entity> enemies){
-		string enemyStats = ""
-		for(Entity e in enemies){
-			integer total = _dmgItemCount[e] ?? count(e.offensiveItems)
-			integer done = min(enemyRound, total)
-			if(enemyStats != "") enemyStats += " "
-			enemyStats += e.name + ":" + done + "/" + total
+		string head = (Fight.self.isBulb ? "bulb" : "leek") + " T" + getTurn() + " MapDanger " + phase + " early exit @" + Benchmark.format(getOperations())
+		// The per-entity counts cost ~4-6k ops a line on a 1-core 8v8 turn (each string append is charged
+		// the whole string): only under the compile-time flag (the if (CONST) wrapper folds to 0 ops)
+		if (Benchmark.DEBUG_EARLY_EXIT_STATS) {
+			string enemyStats = ""
+			for(Entity e in enemies){
+				integer total = _dmgItemCount[e] ?? count(e.offensiveItems)
+				integer done = min(enemyRound, total)
+				if(enemyStats != "") enemyStats += " "
+				enemyStats += e.name + ":" + done + "/" + total
+			}
+			// Round is 1-indexed (rounds completed), _buildExitStats expects 0-indexed (last round index)
+			string supportStats = allySupportRound > 0 ? MapDanger._buildExitStats(allySupportRound - 1, MapSupport._allies, MapSupport._ally_support_items) : ""
+			string damageStats = allyDamageRound > 0 ? MapDanger._buildExitStats(allyDamageRound - 1, MapDamage._allies, MapDamage._ally_offensive_items) : ""
+			string msg = head + " | E:" + enemyRound + "/" + maxEnemy
+			if(enemyStats != "") msg += " (" + enemyStats + ")"
+			msg += " | S:" + allySupportRound + "/" + maxAllySupport
+			if(supportStats != "") msg += " (" + supportStats + ")"
+			msg += " | D:" + allyDamageRound + "/" + maxAllyDamage
+			if(damageStats != "") msg += " (" + damageStats + ")"
+			debugW(msg)
+		} else {
+			debugW(head + " | E:" + enemyRound + "/" + maxEnemy + " | S:" + allySupportRound + "/" + maxAllySupport + " | D:" + allyDamageRound + "/" + maxAllyDamage)
 		}
-		// Round is 1-indexed (rounds completed), _buildExitStats expects 0-indexed (last round index)
-		string supportStats = allySupportRound > 0 ? MapDanger._buildExitStats(allySupportRound - 1, MapSupport._allies, MapSupport._ally_support_items) : ""
-		string damageStats = allyDamageRound > 0 ? MapDanger._buildExitStats(allyDamageRound - 1, MapDamage._allies, MapDamage._ally_offensive_items) : ""
-
-		string entity = Fight.self.isBulb ? "bulb" : "leek"
-		string msg = entity + " T" + getTurn() + " MapDanger " + phase + " early exit @" + Benchmark.format(getOperations())
-		msg += " | E:" + enemyRound + "/" + maxEnemy
-		if(enemyStats != "") msg += " (" + enemyStats + ")"
-		msg += " | S:" + allySupportRound + "/" + maxAllySupport
-		if(supportStats != "") msg += " (" + supportStats + ")"
-		msg += " | D:" + allyDamageRound + "/" + maxAllyDamage
-		if(damageStats != "") msg += " (" + damageStats + ")"
-		debugW(msg)
 	}
 	
 	/*
