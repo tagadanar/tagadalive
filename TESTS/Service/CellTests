@@ -17,7 +17,7 @@ function testCellWith1Neighbors() {
 	var expected = [0, 17, 595, 612];
 	var result = []
 	for (var i = 0; i < 613; i++) {
-		if (setSize(testCells[i].neighborsObstacles) == 1) {
+		if (setSize(testCells[i].getNeighborsObstacles()) == 1) {
 			push(result, i);
 		}
 	}
@@ -37,7 +37,7 @@ function testCellWith2Neighbors() {
 
 	var result = []
 	for (var i = 0; i < 613; i++) {
-		if (setSize(testCells[i].neighborsObstacles) == 2) {
+		if (setSize(testCells[i].getNeighborsObstacles()) == 2) {
 			push(result, i);
 		}
 	}
@@ -83,7 +83,7 @@ function testCellWith4Neighbors() {
 
 	var result = []
 	for (var i = 0; i < 613; i++) {
-		if (setSize(testCells[i].neighborsObstacles) == 4) {
+		if (setSize(testCells[i].getNeighborsObstacles()) == 4) {
 			push(result, i);
 		}
 	}

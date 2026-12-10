@@ -8,7 +8,7 @@ class Cell {
 	boolean isWall
 	boolean isNotWall
 	Set<Cell> neighbors
-	Set<Cell> neighborsObstacles
+	Set<Cell>? neighborsObstacles
 	integer x
 	integer y
 	Map<integer, Set<Cell>> _AREAS = [:]
@@ -37,8 +37,7 @@ class Cell {
 	
 	void init(){
 		this.initNeighbors()
-		this.initNeighborsObstacles()
-		// areas built lazily in getAreaCells
+		// areas built lazily in getAreaCells; neighbours with walls only on demand (tests)
 	}
 	
 	/*
@@ -59,6 +58,14 @@ class Cell {
 		this.neighbors = result
 	}
 	
+	/*
+	 * Neighbour cells, walls included (tests only: nothing in the AI reads them)
+	 */
+	Set<Cell> getNeighborsObstacles(){
+		if (this.neighborsObstacles == null) this.initNeighborsObstacles()
+		return this.neighborsObstacles!
+	}
+
 	void initNeighborsObstacles(){
 		Set<Cell> result = <>
 
