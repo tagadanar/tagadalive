@@ -3,6 +3,10 @@
  */
 class Items {
 	private static Map<integer, Item> _items = [:]
+	// Ids of every weapon and chip in the game: an Item is built on its first getItem (an 8v8 uses
+	// ~30-60 of the ~200; building them all cost ~120k ops on turn 1)
+	private static Map<integer, boolean> _valid = [:]
+	static boolean ready = false
 	private static Map<integer, Array<Item>> _stuff = [:]
 	
 	/*
@@ -10,8 +14,9 @@ class Items {
 	 */
 	static void init() {
 		for(integer i in getAllWeapons()+getAllChips()) {
-			_items[i] = new Item(i)
+			_valid[i] = true
 		}
+		Items.ready = true
 	}
 	
 	/*
@@ -21,7 +26,17 @@ class Items {
 	 */
 	static Item? getItem(integer? itemId){
 		if (itemId == null) return null
-		return _items[itemId]
+		return _items[itemId] ?? Items._build(itemId)
+	}
+
+	/*
+	 * First use of an item: build it (null for an id that is no weapon or chip)
+	 */
+	static Item? _build(integer itemId){
+		if (!_valid[itemId]) return null
+		Item it = new Item(itemId)
+		_items[itemId] = it
+		return it
 	}
 	
 	/*
@@ -44,13 +59,13 @@ class Items {
 			Array<integer>? weapons = getWeapons(entityId)
 			if (weapons != null) {
 				for(integer itemId in weapons){
-					push(_stuff[entityId]!, _items[itemId]);
+					push(_stuff[entityId]!, Items.getItem(itemId));
 				}
 			}
 			Array<integer>? chips = getChips(entityId)
 			if (chips != null) {
 				for(integer itemId in chips){
-					push(_stuff[entityId]!, _items[itemId]);
+					push(_stuff[entityId]!, Items.getItem(itemId));
 				}
 			}
 		}

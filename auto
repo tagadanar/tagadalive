@@ -139,7 +139,7 @@ include('AI/AI')
 function init() {
 	Benchmark.initTurn()
 	Benchmark.start('init')
-	if(mapSize(Items.getAllItems()) == 0) {
+	if(!Items.ready) {
 		Benchmark.start('Map.init')
 		Board.init()
 		Benchmark.stop('Map.init')
