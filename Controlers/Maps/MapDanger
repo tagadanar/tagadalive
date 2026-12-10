@@ -23,12 +23,55 @@ class MapDanger {
 	// Low op budgets (1-core leeks): the danger/support/damage map rounds stop at this many ops
 	// instead of crashing the turn (45 % of the budget below 10M, never above). Set by refresh().
 	static integer _lowOpsStop = 0
+	// Coarse maps for enemy items a truncated danger map skipped (_fillSkipped); false = skipped items count as no danger
+	static boolean DANGER_FILL = true
 
 	static Map<Item, Map<Cell, Array<Cell>>> _cache_item_targetableCells = [:] // [item:[fromCell:[targetCells]]]
 
 	// Manhattan radius of each area type around the target cell (generator Area.TYPE_*). Laser line and
 	// first-in-line stay within the max range. Absent (enemies/allies-wide areas, unknown): never out of reach.
 	static Map<integer, integer> _AREA_RADIUS = [1: 0, 2: 0, 3: 1, 4: 2, 5: 3, 6: 2, 7: 3, 8: 2, 9: 4, 10: 6, 11: 2, 12: 4, 13: 0]
+
+	/*
+	 * After a truncated enemy round: every enemy item left without a map gets a coarse one, so a cell the
+	 * map never reached is not read as safe (worst case: no line of sight). Reach = MP (+ jump range when
+	 * ready) + item max range + AOE radius; MP cost = distance - range, capped at MP. Stops at 55 % of the
+	 * budget, leeks only. One distance pass per enemy and reach value: O(enemies x cells)
+	 */
+	static void _fillSkipped(Array<Entity> enemies) {
+		// Bulb turns: the fill pushed BulbGreedy over the op limit (live tests, 18 bulb crashes in 15 fights)
+		if (Fight.self.isBulb) return;
+		integer stop = (getMaxOperations() * 0.55) as integer
+		for (Entity e in enemies) {
+			Map<integer, Map<Cell, integer>> byReach = [:]
+			integer jump = e.jumpCD <= 1 && e.jumpItem != null ? e.jumpItem!.maxRange : 0
+			for (Item item in e.offensiveItems) {
+				if (getOperations() > stop) return;
+				if (_map_entity_item_danger[e]![item] != null || MapDanger.outOfReach(e, item)) continue
+				integer range = item.maxRange + (_AREA_RADIUS[item.area] ?? 0)
+				integer reach = e.mp + jump + range
+				Map<Cell, integer>? dist = byReach[reach]
+				if (dist == null) {
+					Map<Cell, integer> m = [:]
+					for (Cell c in Board.cells) {
+						if (c.isWall) continue
+						integer d = getCellDistance(e.cell.id, c.id)
+						if (d <= reach) m[c] = d
+					}
+					byReach[reach] = m
+					dist = m
+				}
+				Map<Cell, real> map = [:]
+				Map<Cell, integer> mp = [:]
+				for (Cell c : integer d in dist!) {
+					map[c] = 1.0
+					mp[c] = min(e.mp, max(0, d - range))
+				}
+				_map_entity_item_danger[e]![item] = map
+				_map_entity_item_mp[e]![item] = mp
+			}
+		}
+	}
 
 	/*
 	 * Low op budgets only: true when entity `e` cannot use `item` on any cell we can move to this turn (no path is shorter than the cell distance). Entities that can jump,
@@ -168,6 +211,7 @@ class MapDanger {
 		if(getOperations() > dangerBudget){
 			MapDanger._logEarlyExit("Phase1", enemyRound, maxEnemyItems, allySupportRound, maxAllySupport, allyDamageRound, maxAllyDamage, enemies)
 			MapDanger._flushDangerStats()
+			if (MapDanger.DANGER_FILL) MapDanger._fillSkipped(enemies)
 			return
 		}
 
@@ -209,9 +253,12 @@ class MapDanger {
 			if(getOperations() > dangerBudget){
 				MapDanger._logEarlyExit("Phase2", enemyRound, maxEnemyItems, allySupportRound, maxAllySupport, allyDamageRound, maxAllyDamage, enemies)
 				MapDanger._flushDangerStats()
+				if (MapDanger.DANGER_FILL) MapDanger._fillSkipped(enemies)
 				return
 			}
 		}
+
+		if (MapDanger.DANGER_FILL && !_enemyMapComplete) MapDanger._fillSkipped(enemies)
 
 		// Enemy inversions: where each can swap us to (needs the complete enemy maps to price it)
 		MapDanger._buildSwapLandings(enemies)
