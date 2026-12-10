@@ -38,7 +38,7 @@ class Cell {
 	void init(){
 		this.initNeighbors()
 		this.initNeighborsObstacles()
-		this.initAreas()
+		// areas built lazily in getAreaCells
 	}
 	
 	/*
@@ -78,6 +78,7 @@ class Cell {
 	 * Retourne un tableau de Cell correspondant aux cases de l'@area en params depuis cette case
 	 */
 	Set<Cell> getAreaCells(integer area){
+		if (mapSize(_AREAS) == 0) this.initAreas()
 		if(!_AREAS[area]) debugE('unhandled AREA in Cell.getAreaCells(): '+ area)
 		return _AREAS[area]!
 	}

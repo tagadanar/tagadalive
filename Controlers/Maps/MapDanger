@@ -131,7 +131,7 @@ class MapDanger {
 		_enemyMapComplete = false
 		_selfReachThreat = null
 		_threatTurn = getTurn()
-		_lowOpsStop = getMaxOperations() < 10000000 ? (getMaxOperations() * 0.45) as integer : getMaxOperations() * 2
+		_lowOpsStop = getMaxOperations() < 10000000 ? (getMaxOperations() * (getMaxOperations() <= 1000000 ? 0.30 : 0.45)) as integer : getMaxOperations() * 2
 		_danger = [:]
 		_hash_danger = [:]
 		_swapLanding = [:]

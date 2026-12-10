@@ -44,7 +44,7 @@ class MapAction {
 		EffectCache.clear()
 
 		// Compute budget threshold
-		integer actionBudget = (getMaxOperations() * BUDGET_RATIO) as integer
+		integer actionBudget = (getMaxOperations() * (getMaxOperations() <= 1000000 ? 0.55 : BUDGET_RATIO)) as integer
 
 		// ═══════════════════════════════════════════════════════════════════
 		// PHASE 1: Score all (item, target) pairs
@@ -194,7 +194,7 @@ class MapAction {
 		integer totalTuples = count(tuples)
 		integer pass1Count = 0
 		integer pass2Count = 0
-		integer emergencyBudget = (getMaxOperations() * 0.90) as integer
+		integer emergencyBudget = (getMaxOperations() * (getMaxOperations() <= 1000000 ? 0.75 : 0.90)) as integer
 
 		// --- Pass 1: Best tuple per item (guaranteed coverage) ---
 		Map<integer, boolean> seenItems = [:]
