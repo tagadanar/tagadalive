@@ -214,16 +214,23 @@ class Targets{
 		},
 		LAUNCH_TYPE_DIAGONAL: (Item item, Cell cell, Array<integer> entitiesIdToIgnore, boolean shouldReturnOccupiedCells) => Array<Cell> {
 			Array<Cell> result = []
-			for(integer x in [max(cell.x-item.maxRange, Board.MIN_X)..min(cell.x+item.maxRange, Board.MAX_X)]){
-				for(integer y in [max(cell.y-item.maxRange, Board.MIN_Y)..min(cell.y+item.maxRange, Board.MAX_Y)]){
-					if( abs(cell.x-x) != abs(cell.y-y) ) continue; // si je suis pas sur une diagonale, skip
-					integer dist = abs(cell.x-x) + abs(cell.y-y)
-					if(dist > item.maxRange || dist < item.minRange) continue;
-					Cell? fromCell = Board.cellsXY[x]![y]
+			integer maxR = item.maxRange
+			integer minR = item.minRange
+			boolean los = item.needLOS
+			integer cx = cell.x
+			integer cy = cell.y
+			for(integer x in [max(cx-maxR, Board.MIN_X)..min(cx+maxR, Board.MAX_X)]){
+				integer dx = abs(cx-x)
+				integer ry = maxR - dx
+				Map<integer, Cell> col = Board.cellsXY[x]!
+				for(integer y in [max(cy-ry, Board.MIN_Y)..min(cy+ry, Board.MAX_Y)]){
+					if( dx != abs(cy-y) ) continue; // si je suis pas sur une diagonale, skip
+					if(dx + abs(cy-y) < minR) continue;
+					Cell? fromCell = col[y]
 					if(fromCell!=null 
 					&& fromCell.isNotWall
 					&& (shouldReturnOccupiedCells || Board.entityCells[fromCell]==null)
-					&& (!item.needLOS || lineOfSight(fromCell.id, cell.id, entitiesIdToIgnore))){
+					&& (!los || lineOfSight(fromCell.id, cell.id, entitiesIdToIgnore))){
 						push(result, fromCell)
 					}
 				}
@@ -232,19 +239,26 @@ class Targets{
 		},
 		LAUNCH_TYPE_STAR: (Item item, Cell cell, Array<integer> entitiesIdToIgnore, boolean shouldReturnOccupiedCells) => Array<Cell> {
 			var result = []
-			for(integer x in [max(cell.x-item.maxRange, Board.MIN_X)..min(cell.x+item.maxRange, Board.MAX_X)]){
-				for(integer y in [max(cell.y-item.maxRange, Board.MIN_Y)..min(cell.y+item.maxRange, Board.MAX_Y)]){
-					if( abs(cell.x-x) != abs(cell.y-y) // si je suis pas sur une diagonale
-					   && (x != cell.x) // et pas en ligne avec x
-					   && (y != cell.y) // et pas en ligne avec y
+			integer maxR = item.maxRange
+			integer minR = item.minRange
+			boolean los = item.needLOS
+			integer cx = cell.x
+			integer cy = cell.y
+			for(integer x in [max(cx-maxR, Board.MIN_X)..min(cx+maxR, Board.MAX_X)]){
+				integer dx = abs(cx-x)
+				integer ry = maxR - dx
+				Map<integer, Cell> col = Board.cellsXY[x]!
+				for(integer y in [max(cy-ry, Board.MIN_Y)..min(cy+ry, Board.MAX_Y)]){
+					if( dx != abs(cy-y) // si je suis pas sur une diagonale
+					   && (x != cx) // et pas en ligne avec x
+					   && (y != cy) // et pas en ligne avec y
 					   ) continue; // skip
-					integer dist = abs(cell.x-x) + abs(cell.y-y)
-					if(dist > item.maxRange || dist < item.minRange) continue;
-					Cell? fromCell = Board.cellsXY[x]![y]
+					if(dx + abs(cy-y) < minR) continue;
+					Cell? fromCell = col[y]
 					if(fromCell!=null 
 					&& fromCell.isNotWall
 					&& (shouldReturnOccupiedCells || Board.entityCells[fromCell]==null)
-					&& (!item.needLOS || lineOfSight(fromCell.id, cell.id, entitiesIdToIgnore))){
+					&& (!los || lineOfSight(fromCell.id, cell.id, entitiesIdToIgnore))){
 						push(result, fromCell)
 					}
 				}
@@ -253,19 +267,26 @@ class Targets{
 		},
 		LAUNCH_TYPE_STAR_INVERTED: (Item item, Cell cell, Array<integer> entitiesIdToIgnore, boolean shouldReturnOccupiedCells) => Array<Cell> {
 			var result = []
-			for(integer x in [max(cell.x-item.maxRange, Board.MIN_X)..min(cell.x+item.maxRange, Board.MAX_X)]){
-				for(integer y in [max(cell.y-item.maxRange, Board.MIN_Y)..min(cell.y+item.maxRange, Board.MAX_Y)]){
-					if( abs(cell.x-x) == abs(cell.y-y) // si je suis sur une diagonale
-					   || (x == cell.x) // ou en ligne avec x
-					   || (y == cell.y) // ou en ligne avec y
+			integer maxR = item.maxRange
+			integer minR = item.minRange
+			boolean los = item.needLOS
+			integer cx = cell.x
+			integer cy = cell.y
+			for(integer x in [max(cx-maxR, Board.MIN_X)..min(cx+maxR, Board.MAX_X)]){
+				integer dx = abs(cx-x)
+				integer ry = maxR - dx
+				Map<integer, Cell> col = Board.cellsXY[x]!
+				for(integer y in [max(cy-ry, Board.MIN_Y)..min(cy+ry, Board.MAX_Y)]){
+					if( dx == abs(cy-y) // si je suis sur une diagonale
+					   || (x == cx) // ou en ligne avec x
+					   || (y == cy) // ou en ligne avec y
 					   ) continue; // skip
-					integer dist = abs(cell.x-x) + abs(cell.y-y)
-					if(dist > item.maxRange || dist < item.minRange) continue;
-					Cell? fromCell = Board.cellsXY[x]![y]
+					if(dx + abs(cy-y) < minR) continue;
+					Cell? fromCell = col[y]
 					if(fromCell!=null 
 					&& fromCell.isNotWall
 					&& (shouldReturnOccupiedCells || Board.entityCells[fromCell]==null)
-					&& (!item.needLOS || lineOfSight(fromCell.id, cell.id, entitiesIdToIgnore))){
+					&& (!los || lineOfSight(fromCell.id, cell.id, entitiesIdToIgnore))){
 						push(result, fromCell)
 					}
 				}
@@ -274,16 +295,23 @@ class Targets{
 		},
 		LAUNCH_TYPE_DIAGONAL_INVERTED: (Item item, Cell cell, Array<integer> entitiesIdToIgnore, boolean shouldReturnOccupiedCells) => Array<Cell> {
 			var result = []
-			for(integer x in [max(cell.x-item.maxRange, Board.MIN_X)..min(cell.x+item.maxRange, Board.MAX_X)]){
-				for(integer y in [max(cell.y-item.maxRange, Board.MIN_Y)..min(cell.y+item.maxRange, Board.MAX_Y)]){
-					if( abs(cell.x-x) == abs(cell.y-y) ) continue; // si je suis sur une diagonale, skip
-					integer dist = abs(cell.x-x) + abs(cell.y-y)
-					if(dist > item.maxRange || dist < item.minRange) continue;
-					Cell? fromCell = Board.cellsXY[x]![y]
+			integer maxR = item.maxRange
+			integer minR = item.minRange
+			boolean los = item.needLOS
+			integer cx = cell.x
+			integer cy = cell.y
+			for(integer x in [max(cx-maxR, Board.MIN_X)..min(cx+maxR, Board.MAX_X)]){
+				integer dx = abs(cx-x)
+				integer ry = maxR - dx
+				Map<integer, Cell> col = Board.cellsXY[x]!
+				for(integer y in [max(cy-ry, Board.MIN_Y)..min(cy+ry, Board.MAX_Y)]){
+					if( dx == abs(cy-y) ) continue; // si je suis sur une diagonale, skip
+					if(dx + abs(cy-y) < minR) continue;
+					Cell? fromCell = col[y]
 					if(fromCell!=null 
 					&& fromCell.isNotWall
 					&& (shouldReturnOccupiedCells || Board.entityCells[fromCell]==null)
-					&& (!item.needLOS || lineOfSight(fromCell.id, cell.id, entitiesIdToIgnore))){
+					&& (!los || lineOfSight(fromCell.id, cell.id, entitiesIdToIgnore))){
 						push(result, fromCell)
 					}
 				}
@@ -292,18 +320,25 @@ class Targets{
 		},
 		LAUNCH_TYPE_LINE_INVERTED: (Item item, Cell cell, Array<integer> entitiesIdToIgnore, boolean shouldReturnOccupiedCells) => Array<Cell> {
 			var result = []
-			for(integer x in [max(cell.x-item.maxRange, Board.MIN_X)..min(cell.x+item.maxRange, Board.MAX_X)]){
-				for(integer y in [max(cell.y-item.maxRange, Board.MIN_Y)..min(cell.y+item.maxRange, Board.MAX_Y)]){
-					if( (x == cell.x) // si je suis en ligne avec x
-					   || (y == cell.y) // ou en ligne avec y
+			integer maxR = item.maxRange
+			integer minR = item.minRange
+			boolean los = item.needLOS
+			integer cx = cell.x
+			integer cy = cell.y
+			for(integer x in [max(cx-maxR, Board.MIN_X)..min(cx+maxR, Board.MAX_X)]){
+				integer dx = abs(cx-x)
+				integer ry = maxR - dx
+				Map<integer, Cell> col = Board.cellsXY[x]!
+				for(integer y in [max(cy-ry, Board.MIN_Y)..min(cy+ry, Board.MAX_Y)]){
+					if( (x == cx) // si je suis en ligne avec x
+					   || (y == cy) // ou en ligne avec y
 					   ) continue // skip
-					integer dist = abs(cell.x-x) + abs(cell.y-y)
-					if(dist > item.maxRange || dist < item.minRange) continue;
-					Cell? fromCell = Board.cellsXY[x]![y]
+					if(dx + abs(cy-y) < minR) continue;
+					Cell? fromCell = col[y]
 					if(fromCell!=null 
 					&& fromCell.isNotWall
 					&& (shouldReturnOccupiedCells || Board.entityCells[fromCell]==null)
-					&& (!item.needLOS || lineOfSight(fromCell.id, cell.id, entitiesIdToIgnore))){
+					&& (!los || lineOfSight(fromCell.id, cell.id, entitiesIdToIgnore))){
 						push(result, fromCell)
 					}
 				}
@@ -312,15 +347,22 @@ class Targets{
 		},
 		LAUNCH_TYPE_CIRCLE: (Item item, Cell cell, Array<integer> entitiesIdToIgnore, boolean shouldReturnOccupiedCells) => Array<Cell> {
 			var result = []
-			for(integer x in [max(cell.x-item.maxRange, Board.MIN_X)..min(cell.x+item.maxRange, Board.MAX_X)]){
-				for(integer y in [max(cell.y-item.maxRange, Board.MIN_Y)..min(cell.y+item.maxRange, Board.MAX_Y)]){
-					integer dist = abs(cell.x-x) + abs(cell.y-y)
-					if(dist > item.maxRange || dist < item.minRange) continue;
-					Cell? fromCell = Board.cellsXY[x]![y]
+			integer maxR = item.maxRange
+			integer minR = item.minRange
+			boolean los = item.needLOS
+			integer cx = cell.x
+			integer cy = cell.y
+			for(integer x in [max(cx-maxR, Board.MIN_X)..min(cx+maxR, Board.MAX_X)]){
+				integer dx = abs(cx-x)
+				integer ry = maxR - dx
+				Map<integer, Cell> col = Board.cellsXY[x]!
+				for(integer y in [max(cy-ry, Board.MIN_Y)..min(cy+ry, Board.MAX_Y)]){
+					if(dx + abs(cy-y) < minR) continue;
+					Cell? fromCell = col[y]
 					if(fromCell!=null 
 					&& fromCell.isNotWall
 					&& (shouldReturnOccupiedCells || Board.entityCells[fromCell]==null)
-					&& (!item.needLOS || lineOfSight(fromCell.id, cell.id, entitiesIdToIgnore))){
+					&& (!los || lineOfSight(fromCell.id, cell.id, entitiesIdToIgnore))){
 						push(result, fromCell)
 					}
 				}
