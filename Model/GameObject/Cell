@@ -78,9 +78,16 @@ class Cell {
 	 * Retourne un tableau de Cell correspondant aux cases de l'@area en params depuis cette case
 	 */
 	Set<Cell> getAreaCells(integer area){
-		if (mapSize(_AREAS) == 0) this.initAreas()
-		if(!_AREAS[area]) debugE('unhandled AREA in Cell.getAreaCells(): '+ area)
-		return _AREAS[area]!
+		// Hit path: one map read. Areas are built on the first miss (never empty: each holds this cell)
+		Set<Cell>? s = _AREAS[area]
+		if (s == null) {
+			if (mapSize(_AREAS) == 0) {
+				this.initAreas()
+				s = _AREAS[area]
+			}
+			if (s == null) debugE('unhandled AREA in Cell.getAreaCells(): '+ area)
+		}
+		return s!
 	}
 	
 	/*
