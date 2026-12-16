@@ -167,6 +167,8 @@ class Item {
 		WEAPON_DESERT_SABER: 17,     // Damage + STERILE rider; the state gates the
 		                             // ENEMY's turn, so it constrains nothing in ours
 		WEAPON_GLOWING_SABER: 17,    // Damage + AMPUTATED rider, same reasoning
+		626: 17,                     // WEAPON_FIREWORK (circle-3 mortar, damage + small TP shackle);
+		                             // numeric id in case the live LeekScript lacks the constant
 		CHIP_FLASH: 17,
 		CHIP_PUNISHMENT: 17,
 		CHIP_PLASMA: 17,
@@ -270,7 +272,7 @@ class Item {
 		} else {
 			this.cdDuration = getChipCooldown(id)
 			// Handle infinite cooldown (-1) - can only use once per fight
-			if (this.cdDuration == -1) this.cdDuration = ScoringConfig.MAX_FIGHT_TURNS
+			if (this.cdDuration == -1) this.cdDuration = ScoringConfig.INFINITE_COOLDOWN_TURNS
 			this.haveCD = this.cdDuration != 0
 			this.minRange = getChipMinRange(id)!
 			this.maxRange = getChipMaxRange(id)!

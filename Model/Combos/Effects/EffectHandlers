@@ -32,6 +32,26 @@ class EffectHandlers {
 	}
 
 	/*
+	 * MULTIPLIED_BY_TARGETS count (generator Attack.java:244-261): the entities of the shot's
+	 * target set that pass this effect's target mask and are alive; the caster is never
+	 * counted for an ON_CASTER effect. Same rule for the combo path (Targets.getTargets, which
+	 * may hold self) and the snapshot path (getItemTargets, self dropped).
+	 * Measured: vampirization self-cast, 3 enemies -> x3; 1 enemy + 2 allies -> x1.
+	 * O(|targets|) (~25 ops per target), only for the few multiplied items.
+	 */
+	static integer targetsCount(ItemEffect effect, ctx) {
+		if (!effect.multiplyByTarget) return 1
+		integer n = 0
+		integer selfId = Fight.self.id
+		for (Entity t in ctx.targets) {
+			if (effect.modifCaster && t.id == selfId) continue
+			if (ctx.isKilled(t)) continue
+			if (effect.appliesTo(t)) n++
+		}
+		return n
+	}
+
+	/*
 	 * An effect whose caster was killed earlier in this chain is gone (generator Entity.die
 	 * removes everything the dead cast). Free while the chain has no kill.
 	 */
@@ -156,7 +176,7 @@ class EffectHandlers {
 	// ════════════════════════════════════════════════════════════════════════
 
 	static void damage(ItemEffect effect, Entity source, Entity target, real ratio, integer srcStr, integer srcPwr, integer srcWsd, integer tgtRel, integer tgtAbs, integer tgtDmgRet, ctx) {
-		integer targetsCount = effect.multiplyByTarget ? setSize(ctx.targets) : 1
+		integer targetsCount = EffectHandlers.targetsCount(effect, ctx)
 		real beforeShield = EffectCalc.rawDamage(effect.avg, srcStr, srcPwr, ratio, targetsCount)
 		real value = EffectCalc.applyShields(beforeShield, tgtRel, tgtAbs)
 		integer damageDealt = round(value)
@@ -232,6 +252,7 @@ class EffectHandlers {
 			turns = target.castAntidote ? min(effect.duration, max(ScoringConfig.PSN_ANTIDOTE_TURNS, target.nextAntidote)) : effect.duration
 		}
 		if (duration <= 0) return;
+		if (srcMgc < 0) srcMgc = 0  // negative magic counts as 0 (EffectPoison.java:12)
 
 		integer value = round(effect.avg * (1 + srcMgc / 100.0) * ratio * (1 + srcPwr / 100.0) * turns)
 		EffectOverTime eot = EffectOverTime(effect.item, -value, duration, effect.type)
@@ -432,7 +453,7 @@ class EffectHandlers {
 	// ════════════════════════════════════════════════════════════════════════
 
 	static void heal(ItemEffect effect, Entity source, Entity target, real ratio, integer srcWsd, integer tgtHPMiss, ctx) {
-		integer targetsCount = effect.multiplyByTarget ? setSize(ctx.targets) : 1
+		integer targetsCount = EffectHandlers.targetsCount(effect, ctx)
 		if (effect.duration > 1) {
 			// Heal over time - de-dupe if non-stackable
 			EffectHandlers.dedupeIfNeeded(effect, target, Stats.HPTIME, ctx)
@@ -444,7 +465,8 @@ class EffectHandlers {
 			// UNHEALABLE gains no HP (EffectHeal.java:18). Only the instant part is
 			// blocked: the state lasts one turn, later HoT ticks land normally.
 			if (target.isUnhealable) return;
-			integer value = EffectCalc.healCapped(effect.avg, srcWsd, ratio, tgtHPMiss) * targetsCount
+			// Multiply by the count first, then cap at missing life (EffectHeal.java:12-24; measured 3 enemies, 60 missing -> 60)
+			integer value = EffectCalc.healCapped(effect.avg * targetsCount, srcWsd, ratio, tgtHPMiss)
 			if (value > 0) ctx.add(target, Stats.HP, value)
 		}
 	}
@@ -547,6 +569,8 @@ class EffectHandlers {
 
 	static void absoluteVulnerability(ItemEffect effect, Entity source, Entity target, real ratio, ctx) {
 		integer value = EffectCalc.vulnerability(effect.avg, ratio)
+		// Track for STEAL_ABSOLUTE_SHIELD chaining (j_laser: steal = sum over every target hit)
+		ctx.addEffectValue(value)
 		EffectOverTime eot = EffectOverTime(effect.item, -value, effect.duration, effect.type)
 		ctx.add(target, Stats.ABSSHIELD, eot)
 	}
@@ -558,7 +582,10 @@ class EffectHandlers {
 	}
 
 	static void stealAbsoluteShield(ItemEffect effect, Entity source, Entity target, real ratio, ctx) {
-		integer value = EffectCalc.vulnerability(effect.avg, ratio)
+		// = total of the previous effect over all targets (EffectStealAbsoluteShield.java:11;
+		// measured j_laser 1/2/3 targets -> 25/50/75)
+		integer value = ctx.lastEffectTotalValue
+		if (value <= 0) return;
 		EffectOverTime eot = EffectOverTime(effect.item, value, effect.duration, effect.type)
 		ctx.add(target, Stats.ABSSHIELD, eot)
 	}
@@ -630,7 +657,7 @@ class EffectHandlers {
 
 	static void rawBuffTP(ItemEffect effect, Entity source, Entity target, real ratio, ctx) {
 		EffectHandlers.dedupeIfNeeded(effect, target, Stats.TP, ctx)
-		integer targetsCount = effect.multiplyByTarget ? setSize(ctx.targets) : 1
+		integer targetsCount = EffectHandlers.targetsCount(effect, ctx)
 		integer value = EffectCalc.rawBuff(effect.avg, ratio) * targetsCount
 		EffectOverTime eot = EffectOverTime(effect.item, value, effect.duration, effect.type)
 		ctx.add(target, Stats.TP, eot)
@@ -643,7 +670,7 @@ class EffectHandlers {
 
 	static void rawBuffMP(ItemEffect effect, Entity source, Entity target, real ratio, ctx) {
 		EffectHandlers.dedupeIfNeeded(effect, target, Stats.MP, ctx)
-		integer targetsCount = effect.multiplyByTarget ? setSize(ctx.targets) : 1
+		integer targetsCount = EffectHandlers.targetsCount(effect, ctx)
 		integer value = EffectCalc.rawBuff(effect.avg, ratio) * targetsCount
 		EffectOverTime eot = EffectOverTime(effect.item, value, effect.duration, effect.type)
 		ctx.add(target, Stats.MP, eot)

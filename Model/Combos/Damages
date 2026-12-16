@@ -146,10 +146,11 @@ class Damages {
 					eStr += e.castStrGain
 					tpLeft -= e.castStrCost
 				}
+				if (eStr < 0) eStr = 0  // negative strength counts as 0 (EffectDamage.java:18)
 				// B: MP the enemy keeps below this is a hit it pays for with its exposure
 				integer exposedMp = max(1, ceil(Position.SCRATCH_EXPOSED_MP_RATIO * e.mp))
 				integer eHP = e.getCurrentHP(consequences)
-				integer eMgc = e.getCurrentMgc(consequences)
+				integer eMgc = max(0, e.getCurrentMgc(consequences))  // negative magic counts as 0 (poison, shackles)
 				// Amputated by this combo: no weapon on its turn, its TP goes to its chips
 				// (amputated at turn start: its weapons already left offensiveItems)
 				boolean amputated = consequences && consequences.isAmputated(e)

@@ -45,6 +45,8 @@ class Fight {
 	static Item? neutrinoItem = null
 	// Summon availability for operation buffer calculation (computed in refresh)
 	static boolean canSummon = false
+	// Our team already has SUMMON_LIMIT alive summons (computed in refresh)
+	static boolean summonCapReached = false
 
 	// Cached turn order: entities that play after self, sorted by turn order
 	// Reset with the ranks (refresh() and updateForSummon()), computed lazily in getEntitiesAfterSelfInOrder()
@@ -131,6 +133,10 @@ class Fight {
 		neutrinoReady = false
 		neutrinoItem = null
 		canSummon = false
+		// Team summon cap: summon() returns -5 at SUMMON_LIMIT (8) alive summons, plants and
+		// resurrected summons included, turrets/chests not (State.java:1506, Team.getSummonCount).
+		// _aliveAlliesBulbs = allies with isSummon(): O(1) once per refresh.
+		summonCapReached = mapSize(_aliveAlliesBulbs) >= SUMMON_LIMIT
 		for (Item item in self.items) {
 			if (item.id == CHIP_LIBERATION && getCooldown(item.id, self.id) == 0) {
 				liberationReady = true
@@ -176,7 +182,7 @@ class Fight {
 				neutrinoReady = true
 				neutrinoItem = item
 			}
-			if (item.isSummon && !self.isSterile && getCooldown(item.id, self.id) == 0 && self.tp >= item.cost) {
+			if (item.isSummon && !summonCapReached && !self.isSterile && getCooldown(item.id, self.id) == 0 && self.tp >= item.cost) {
 				canSummon = true
 			}
 		}

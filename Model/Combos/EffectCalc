@@ -24,7 +24,8 @@ class EffectCalc {
 	 * @param targetCount Number of targets (for multiplyByTarget effects)
 	 */
 	static real rawDamage(real avg, integer str, integer pwr, real ratio, integer targetCount) {
-		return avg * targetCount * ratio * (1 + str/100.0) * (1 + pwr/100.0)
+		// Negative strength counts as 0 (EffectDamage.java:18; measured str -50/-100 = str 0)
+		return avg * targetCount * ratio * (1 + max(0, str)/100.0) * (1 + pwr/100.0)
 	}
 
 	/*
@@ -75,7 +76,7 @@ class EffectCalc {
 	 * @param duration Effect duration
 	 */
 	static integer poisonDamage(real avg, integer mgc, integer pwr, real ratio, integer duration) {
-		return round(avg * (1 + mgc/100.0) * ratio * (1 + pwr/100.0) * duration)
+		return round(avg * (1 + max(0, mgc)/100.0) * ratio * (1 + pwr/100.0) * duration)
 	}
 
 	/*
@@ -104,7 +105,7 @@ class EffectCalc {
 	 * @param hpMissing Target HP missing (for cap)
 	 */
 	static integer novaDamage(real avg, integer snc, integer pwr, real ratio, integer hpMissing) {
-		integer value = round(avg * (1 + snc/100.0) * (1 + pwr/100.0) * ratio)
+		integer value = round(avg * (1 + max(0, snc)/100.0) * (1 + pwr/100.0) * ratio)
 		return value > hpMissing ? hpMissing : value
 	}
 
@@ -181,7 +182,7 @@ class EffectCalc {
 	 * Magic-scaled shackle (EFFECT_SHACKLE_*)
 	 */
 	static integer shackle(real avg, integer mgc, real ratio) {
-		return round(avg * (1 + mgc/100.0) * ratio)
+		return round(avg * (1 + max(0, mgc)/100.0) * ratio)
 	}
 
 	// ════════════════════════════════════════════════════════════════════════

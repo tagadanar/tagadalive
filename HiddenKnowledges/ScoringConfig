@@ -18,7 +18,8 @@ class ScoringConfig {
 	static integer KILL_VALUE = 1000
 	static integer DEATH_VALUE = -1000
 	static integer RESURRECT_VALUE = 500
-	static integer MAX_FIGHT_TURNS = 66
+	static integer MAX_FIGHT_TURNS = 65
+	static integer INFINITE_COOLDOWN_TURNS = 66
 	static integer MAX_DURATION = 8
 
 	// === AOE Game Constants ===

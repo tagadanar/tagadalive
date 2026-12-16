@@ -94,6 +94,8 @@ class MapAction {
 				// is NOT blocked (resurrectEntity has no such check) and is handled by the
 				// branch above, which already continued, so this only drops real summons.
 				if (Fight.self.isSterile) continue
+				// Team summon cap reached: summon() would return -5 (USE_TOO_MANY_SUMMONS)
+				if (Fight.summonCapReached) continue
 				// William: summons planned only as delayed self-summons (BossDalton)
 				if (BossDalton.handleSummonPlanning(item)) continue
 

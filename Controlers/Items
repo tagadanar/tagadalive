@@ -103,10 +103,10 @@ class Items {
 			for(ItemEffect e in item.effects){
 				switch (e.type) {
 					case EFFECT_DAMAGE:
-						dmg += (e.avg*(1+(entity.str/100))*(1+(entity.pwr/100))*(1-(relShield/100)))-absShield
+						dmg += (e.avg*(1+(max(0, entity.str)/100))*(1+(entity.pwr/100))*(1-(relShield/100)))-absShield
 						break;
 					case EFFECT_POISON:
-						dmg += e.avg*(1+(entity.mgc/100))*(1+(entity.pwr/100))*e.duration
+						dmg += e.avg*(1+(max(0, entity.mgc)/100))*(1+(entity.pwr/100))*e.duration
 						break;
 					case EFFECT_LIFE_DAMAGE:
 						dmg += (entity.life*(e.avg/100)*(1+(entity.pwr/100))*(1-(relShield/100)))-absShield

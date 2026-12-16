@@ -164,14 +164,10 @@ class EffectCache {
 			// Save previous effect's total and reset accumulator
 			snap.nextEffect()
 
-			// modifCaster effects apply once to caster, not per-target
-			// For AOE items, caster still gets distance-based ratio
+			// modifCaster effects apply once to caster, not per-target, at full power
+			// whatever the distance to the area centre (generator Attack.java:275, aoe = 1)
 			if (effect.modifCaster) {
-				real ratio = 1.0
-				if (item.isAOE && aimCell != null) {
-					ratio = 1 - (0.2 * getCellDistance(aimCell.id, Fight.self.cell.id))
-				}
-				EffectCache.applyEffect(snap, effect, Fight.self, Fight.self, ratio)
+				EffectCache.applyEffect(snap, effect, Fight.self, Fight.self, 1.0)
 				continue
 			}
 
@@ -227,13 +223,9 @@ class EffectCache {
 		for (ItemEffect effect in item.effects) {
 			snap.nextEffect()
 
-			// modifCaster effects apply once to caster
+			// modifCaster effects apply once to caster, at full power (generator aoe = 1)
 			if (effect.modifCaster) {
-				real ratio = 1.0
-				if (item.isAOE) {
-					ratio = 1 - (0.2 * getCellDistance(aimCell.id, Fight.self.cell.id))
-				}
-				EffectCache.applyEffect(snap, effect, Fight.self, Fight.self, ratio)
+				EffectCache.applyEffect(snap, effect, Fight.self, Fight.self, 1.0)
 				continue
 			}
 

@@ -312,12 +312,9 @@ class Consequences {
 			this.nextEffect()
 
 			if (effect.modifCaster) {
-				// For AOE items, caster still gets distance-based ratio (not always 1.0)
-				real ratio = 1.0
-				if (action.item.isAOE) {
-					ratio = 1 - (0.2 * getCellDistance(aoeCenterCell.id, this.currentCell.id))
-				}
-				this.updateConsequences(effect, Fight.self, Fight.self, ratio)
+				// The caster's share is applied at full power whatever the distance to the area
+				// centre (generator Attack.java:275, aoe = 1; measured: vampirization 127 at d=0..6)
+				this.updateConsequences(effect, Fight.self, Fight.self, 1.0)
 				continue
 			}
 
