@@ -25,6 +25,16 @@ class MapAction {
 	static Map<Item, Map<integer, Map<Cell, real>>> _item_entityId_scores
 	// Entity items index: entityId -> Set of items that can target this entity (for post-inversion pool)
 	static Map<integer, Set<Item>> _entityTargetedItems
+	// AOE aim cells already populated this turn: [item:[aimCell:[actions]]]. A second target whose area
+	// covers the same aim cell (allies or enemies standing close) gets the same actions, so only its
+	// entity index is written
+	static Map<Item, Map<Cell, Array<Action>>> _aoeAimDone
+	// Ally AOE under op pressure: ops of the costliest freshly built aim cell per item this turn, and the
+	// action budget of the turn. The cells around an ally are added only while their estimated cost stays
+	// under ALLY_AOE_REMAIN_SHARE of the action budget still left (the ally's own cell is always built)
+	static Map<Item, integer> _aoeCellCost
+	static integer _actionBudget = 0
+	static final real ALLY_AOE_REMAIN_SHARE = 0.25
 
 	// Budget: 70% of max operations
 	static final real BUDGET_RATIO = 0.70
@@ -39,17 +49,24 @@ class MapAction {
 		_item_entityId_attackCells = [:]
 		_item_entityId_scores = [:]
 		_entityTargetedItems = [:]
+		_aoeAimDone = [:]
+		_aoeCellCost = [:]
 		_actionsCreated = 0
 		// Clear effect cache for new turn
 		EffectCache.clear()
 
 		// Compute budget threshold
 		integer actionBudget = (getMaxOperations() * (getMaxOperations() <= 1000000 ? 0.55 : BUDGET_RATIO)) as integer
+		MapAction._actionBudget = actionBudget
 
 		// ═══════════════════════════════════════════════════════════════════
 		// PHASE 1: Score all (item, target) pairs
 		// ═══════════════════════════════════════════════════════════════════
 		Array<ItemTarget> tuples = []
+		// Distance from the cells we can move to (own cell included) to each target, built once per
+		// entity: a target farther than item range + area radius yields no action, so it is never
+		// scored or populated and pass 1 maps a reachable target per item. O(targets x reachable cells)
+		Map<integer, integer> reachDist = [:]
 
 		for (Item item in Fight.self.items) {
 			// Skip if on cooldown
@@ -154,6 +171,15 @@ class MapAction {
 				if (BossFennel.shouldNotTarget(entity)) continue
 				// Per-brother target rules (e.g. William never poisons a covid-free enemy)
 				if (BossDalton.shouldSkipTarget(item, entity)) continue
+				if (entity != Fight.self) {
+					integer? rd = reachDist[entity.id]
+					if (rd == null) {
+						rd = MapAction._minDistFromReach(entity.cell)
+						reachDist[entity.id] = rd
+					}
+					integer? radius = MapDanger._AREA_RADIUS[item.area]
+					if (radius != null && rd > item.maxRange + radius) continue
+				}
 
 				// Compute score using direct hit on target.
 				// Self needs its own snapshot: Board.entityCells skips us (Board:47),
@@ -236,6 +262,22 @@ class MapAction {
 		// Log cache stats at end of action pool creation
 		EffectCache.logStats()
 
+	}
+
+	/*
+	 * Smallest cell distance from our cell or any cell of our full movement envelope to `target`
+	 */
+	static integer _minDistFromReach(Cell target) {
+		integer tid = target.id
+		integer best = getCellDistance(Fight.self.cell.id, tid)
+		for (Cell c : integer v in Fight.self.maxExtendedReachableCells) {
+			integer d = getCellDistance(c.id, tid)
+			if (d < best) {
+				best = d
+				if (d <= 1) break
+			}
+		}
+		return best
 	}
 
 	/*
@@ -337,7 +379,34 @@ class MapAction {
 			return;
 		}
 
-		for (Cell aimCell in entity.cell.getAreaCells(item.area)) {
+		Map<Cell, Array<Action>>? aimDone = _aoeAimDone[item]
+		if (aimDone == null) { aimDone = [:]; _aoeAimDone[item] = aimDone }
+		// AOE on an ally: its own cell first, then the other aim cells of the area only while op pressure
+		// allows (a square-2 buff such as mutation over 25 aim cells cost 0.5-0.6M ops per ally in 6v6 at 5M).
+		// Before each extra cell: estimated cost of the cells left (costliest built cell x cells left) must stay
+		// under ALLY_AOE_REMAIN_SHARE of the action budget left. O(1) per aim cell
+		Array<Cell> aimCells = []
+		boolean allyAoe = entity.isFriend
+		if (allyAoe) {
+			push(aimCells, entity.cell)
+			integer ownId = entity.cell.id
+			for (Cell ac in entity.cell.getAreaCells(item.area)) if (ac.id != ownId) push(aimCells, ac)
+		} else for (Cell ac in entity.cell.getAreaCells(item.area)) push(aimCells, ac)
+		integer nAim = count(aimCells)
+		for (integer k = 0; k < nAim; k++) {
+			Cell aimCell = aimCells[k]
+			if (allyAoe && k > 0) {
+				integer? cc = _aoeCellCost[item]
+				if (cc != null && cc * (nAim - k) > (MapAction._actionBudget - getOperations()) * ALLY_AOE_REMAIN_SHARE) break
+			}
+			Array<Action>? done = aimDone[aimCell]
+			if (done != null) {
+				for (Action a in done) MapAction.addEntityIndex(item, entity.id, a.from, aimCell, a.score!)
+				continue
+			}
+			Array<Action> created = []
+			aimDone[aimCell] = created
+			integer opsStart = getOperations()
 			// Pre-compute snapshot for efficiency (shared across all cells)
 			EffectSnapshot? baseSnapshot = EffectCache.getOrCompute(item, aimCell, Fight.selfCell)
 
@@ -362,8 +431,12 @@ class MapAction {
 				Action? action = MapAction.addActionWithSnapshot(item, c, aimCell, snapshot)
 				if (action != null) {
 					MapAction.addEntityIndex(item, entity.id, c, aimCell, action.score!)
+					push(created, action)
 				}
 			}
+			integer spent = getOperations() - opsStart
+			integer? prev = _aoeCellCost[item]
+			if (prev == null || spent > prev) _aoeCellCost[item] = spent
 		}
 	}
 
