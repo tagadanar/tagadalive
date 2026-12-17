@@ -17,6 +17,8 @@ class ScoringConfig {
 	// === Combat Values (PLACEHOLDER) ===
 	static integer KILL_VALUE = 1000
 	static integer DEATH_VALUE = -1000
+	static real DEATH_RAMP_LO = 0.9
+	static real DEATH_RAMP_FRAC = 0.0
 	static integer RESURRECT_VALUE = 500
 	static integer MAX_FIGHT_TURNS = 65
 	static integer INFINITE_COOLDOWN_TURNS = 66

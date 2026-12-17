@@ -25,8 +25,12 @@ class Danger {
 
 		real totalDmg = dmg + psnDmg
 		this.score = -totalDmg
-		if (!Fight.self.isBulb && totalDmg >= Fight.self.getCurrentHP(consequences) * 0.9)
-			this.score += ScoringConfig.DEATH_VALUE
+		if (!Fight.self.isBulb) {
+			real lifeNow = Fight.self.getCurrentHP(consequences)
+			if (totalDmg >= lifeNow * 0.9) this.score += ScoringConfig.DEATH_VALUE
+			else if (lifeNow > 0 && totalDmg > lifeNow * ScoringConfig.DEATH_RAMP_LO)
+				this.score += ScoringConfig.DEATH_VALUE * ScoringConfig.DEATH_RAMP_FRAC * (totalDmg / lifeNow - ScoringConfig.DEATH_RAMP_LO) / (0.9 - ScoringConfig.DEATH_RAMP_LO)
+		}
 	}
 
 	/*
