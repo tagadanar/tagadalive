@@ -798,10 +798,13 @@ class MapDanger {
 	 * can stand next turn). O(enemies x items x cells), budget checked before each cell.
 	 */
 	static void warmupTargetCache() {
-		// Same margin as the teleport warmup: the turn's actions are played, ops left are free
-		// Low budgets: the turn's actions are already played, running out here costs nothing
+		// The turn's actions are played: ops left are free once our bulbs' share is kept
+		// Low budgets: running out here costs nothing for us, the bulbs keep their reserve
 		boolean low = getMaxOperations() < 10000000
-		integer limit = low ? getMaxOperations() - 30000 : getMaxOperations() - 150000 - round(Benchmark.lastDisplayOps * 1.5)
+		// Our bulbs play on this counter after us (generator BulbAI): keep their share
+		integer bulbs = 0
+		for (integer bulbId in getSummons()) bulbs += ExplorerConfig.bulbReserve(bulbId)
+		integer limit = (low ? getMaxOperations() - 30000 : getMaxOperations() - 150000 - round(Benchmark.lastDisplayOps * 1.5)) - bulbs
 		Array<Entity> warmEnemies = []
 		for (Entity we in Fight.getEnemiesAlive()) push(warmEnemies, we)
 		if (low) warmEnemies = arraySort(warmEnemies, (Entity a, Entity b) => integer {
