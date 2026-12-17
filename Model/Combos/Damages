@@ -39,6 +39,7 @@ class Damages {
 	static Danger computeDanger(Cell cell, Consequences? consequences) {
 		real dmg = 0.0      // HP damage (instant)
 		real psnDmg = 0.0   // HPTIME damage (poison over time)
+		real grossDmg = 0.0  // enemy damage + poison, no ally credit (focus risk)
 		real tpShk = 0.0    // TP the enemies can shackle on self (sum over casts)
 		real mpShk = 0.0    // MP idem
 		real tpShkTurns = 0.0  // the same x mitigated duration (what the shackle costs over its life)
@@ -342,6 +343,7 @@ class Damages {
 							if (Benchmark.DEBUG_VERBOSE) str += " " + item.name
 							dmg += itemDmg
 							psnDmg += itemPsn
+							grossDmg += itemDmg + itemPsn
 							tpShk += itemTp
 							mpShk += itemMp
 							tpShkTurns += itemTpTurns
@@ -482,6 +484,7 @@ class Damages {
 		if (psnDmg < 0) psnDmg = 0
 
 		Danger danger = Danger(cell, dmg, psnDmg, str, consequences)
+		danger.addFocusRisk(grossDmg, consequences)
 		danger.exposesEnemy = exposesEnemy
 		danger.addShackle(tpShk, tpShkTurns, mpShk, mpShkTurns)
 		return danger

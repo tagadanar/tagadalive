@@ -508,6 +508,7 @@ class MapDanger {
 		if (worst.cell.id != cell.id) {
 			// Swapped onto worst.cell: its danger, scored for the cell we stand on
 			res = Danger(cell, worst.dmg, worst.psnDmg, worst.combo + " swap" + worst.cell.id, consequences)
+			res.addFocusRisk(worst.grossDmg, consequences)
 			res.exposesEnemy = worst.exposesEnemy
 			res.tpShackle = worst.tpShackle
 			res.mpShackle = worst.mpShackle

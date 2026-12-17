@@ -16,6 +16,8 @@ class Danger {
 	boolean exposesEnemy = true  // every enemy hitting here spends most of its MP (Damages, B)
 	string combo
 	real score
+	real deathShare = 0.0   // share of DEATH_VALUE already in score
+	real grossDmg = 0.0     // enemy damage + poison before any ally credit
 
 	constructor(Cell cell, real dmg, real psnDmg, string str, Consequences? consequences) {
 		this.cell = cell
@@ -27,10 +29,29 @@ class Danger {
 		this.score = -totalDmg
 		if (!Fight.self.isBulb) {
 			real lifeNow = Fight.self.getCurrentHP(consequences)
-			if (totalDmg >= lifeNow * 0.9) this.score += ScoringConfig.DEATH_VALUE
+			if (totalDmg >= lifeNow * 0.9) this.deathShare = 1.0
 			else if (lifeNow > 0 && totalDmg > lifeNow * ScoringConfig.DEATH_RAMP_LO)
-				this.score += ScoringConfig.DEATH_VALUE * ScoringConfig.DEATH_RAMP_FRAC * (totalDmg / lifeNow - ScoringConfig.DEATH_RAMP_LO) / (0.9 - ScoringConfig.DEATH_RAMP_LO)
+				this.deathShare = ScoringConfig.DEATH_RAMP_FRAC * (totalDmg / lifeNow - ScoringConfig.DEATH_RAMP_LO) / (0.9 - ScoringConfig.DEATH_RAMP_LO)
+			this.score += ScoringConfig.DEATH_VALUE * this.deathShare
 		}
+	}
+
+	/*
+	 * Focus risk: the ally credit (heals, shields) hides the case where every enemy picks us.
+	 * Enemy-only danger / life ramps a share of DEATH_VALUE; only the excess over the share
+	 * the net danger already charged is added (the larger of the two applies).
+	 */
+	void addFocusRisk(real gross, Consequences? consequences) {
+		this.grossDmg = gross
+		if (Fight.self.isBulb || gross <= 0) return;
+		real lifeNow = Fight.self.getCurrentHP(consequences)
+		if (lifeNow <= 0) return;
+		real x = (gross / lifeNow - ScoringConfig.FOCUS_RAMP_LO) / (ScoringConfig.FOCUS_RAMP_HI - ScoringConfig.FOCUS_RAMP_LO)
+		if (x <= 0) return;
+		real share = ScoringConfig.FOCUS_RAMP_FRAC * min(1.0, x)
+		if (share <= this.deathShare) return;
+		this.score += ScoringConfig.DEATH_VALUE * (share - this.deathShare)
+		this.deathShare = share
 	}
 
 	/*
