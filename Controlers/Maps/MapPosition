@@ -160,8 +160,14 @@ class MapPosition {
 			// Farthest ally from barycentre (team cohesion - help isolated teammates)
 			Entity? farthestAlly = MapTactical.getFarthestAllyFromBarycentre()
 			if (farthestAlly != null) {
-				_gravity_distance[farthestAlly.cell] = ScoringConfig.IDEAL_DIST_ALLY
-				_gravity_coef[farthestAlly.cell] = ScoringConfig.W_GRAVITY_ALLY_BARYCENTRE
+				// We are the outlier: pull back to the team, not to our own cell (that rewarded
+				// walking 3 cells anywhere, and danger walked us away from everyone)
+				Cell? target = farthestAlly.cell
+				if (farthestAlly.id == Fight.self.id && mapSize(Fight.getAlliesLeeksAlive()) > 1) target = MapTactical._allyBarycentre
+				if (target != null) {
+					_gravity_distance[target!] = ScoringConfig.IDEAL_DIST_ALLY
+					_gravity_coef[target!] = ScoringConfig.W_GRAVITY_ALLY_BARYCENTRE
+				}
 			}
 		} else {
 			// Solo/default: nearest enemy + center
