@@ -116,7 +116,7 @@ class EffectHandlers {
 	 * the only one that may count as "dead" (pools, danger, the overkill skip).
 	 */
 	static boolean poisonLethalNow(Entity target, ctx) {
-		if (target.isFriend || target.nextAntidote < 1) return false
+		if (target.isFriend || target.nextAntidote < 1 || target.turnsLeftToPlay() < 1) return false
 		integer left = ctx.getHP(target) - target.psnTurn - ctx.getPsnPerTurn(target)
 		if (left > 0) return false
 		// Heals only ever add HP, so they are all this branch has left to fear
@@ -134,7 +134,7 @@ class EffectHandlers {
 	 * It also gets to act in that turn, so this is worth score but never counts as dead.
 	 */
 	static boolean poisonLethalNext(Entity target, ctx) {
-		if (target.isFriend || target.nextAntidote < 2) return false
+		if (target.isFriend || target.nextAntidote < 2 || target.turnsLeftToPlay() < 2) return false
 		integer tick1 = target.psnTurn + ctx.getPsnPerTurn(target)
 		// A target whose net per-turn poison is already <= 0 is not dying of poison
 		if (tick1 <= 0) return false

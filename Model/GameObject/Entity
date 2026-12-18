@@ -409,6 +409,8 @@ class Entity {
 					break;
 			}
 		}
+		// No turn left to play (turn 64, already played or self): its next poison tick never lands
+		if (this.turnsLeftToPlay() < 1) this.psnTurn = 0
 		// Amputated: useWeapon/setWeapon fail, so weapons leave every item list built from
 		// items (our actions, enemy danger, ally damage)
 		if (this.isAmputated) {
@@ -433,6 +435,15 @@ class Entity {
 			this.inversionCD = 5
 			this.inversionItem = null
 		}
+	}
+
+	/*
+	 * Turns this entity still starts before the fight ends (the last one played is
+	 * MAX_FIGHT_TURNS - 1): the turns after this one, plus this one if it plays after us.
+	 * Its poison ticks at those turn starts only.
+	 */
+	integer turnsLeftToPlay() {
+		return ScoringConfig.MAX_FIGHT_TURNS - 1 - getTurn() + (this.turnOrder > Fight.self.turnOrder ? 1 : 0)
 	}
 
 	/*
