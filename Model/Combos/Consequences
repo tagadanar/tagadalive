@@ -463,6 +463,26 @@ class Consequences {
 	// ════════════════════════════════════════════════════════════════════════
 
 	/*
+	 * Share of DEATH_VALUE an ally risks before it plays: enemy damage before its turn
+	 * (BattleState.allyDanger, every enemy on it, no ally credit) less the shields this combo
+	 * gives it, over its HP after this combo, on our own death ramp (DEATH_RAMP_LO .. 0.9, then 1).
+	 */
+	real _allyRiskShare(Entity ally) {
+		real danger = BattleState.allyDanger[ally] ?? 0.0
+		integer hits = BattleState.allyDangerHits[ally] ?? 0
+		real rel = (_alterations[ally] != null) ? (_alterations[ally]![Stats.RELSHIELD] ?? 0) : 0
+		real abs = (_alterations[ally] != null) ? (_alterations[ally]![Stats.ABSSHIELD] ?? 0) : 0
+		danger = danger * max(0.0, 1 - rel / 100) - abs * hits
+		integer hp = ally.getCurrentHP(this)
+		if (danger <= 0) return 0.0
+		if (hp <= 0) return 1.0
+		real r = danger / hp
+		if (r >= 0.9) return 1.0
+		if (r <= ScoringConfig.DEATH_RAMP_LO) return 0.0
+		return ScoringConfig.DEATH_RAMP_FRAC * (r - ScoringConfig.DEATH_RAMP_LO) / (0.9 - ScoringConfig.DEATH_RAMP_LO)
+	}
+
+	/*
 	 * Add alteration with copy-on-write semantics.
 	 * Only clones the entity's data on first modification.
 	 */
@@ -482,7 +502,18 @@ class Consequences {
 			push(_altEffects[entity]![item]!, (effect as EffectOverTime))
 		}
 
+		// Save value: our heal/shield lowers an endangered ally's risk of dying before it plays
+		boolean saveKey = ScoringConfig.ALLY_SAVE_MODE > 0 && entity.isFriend && entity != Fight.self && !entity.isBulb
+			&& ((key == Stats.HP && !isOverTime) || key == Stats.ABSSHIELD || key == Stats.RELSHIELD)
+			&& (BattleState.allyDanger[entity] ?? 0.0) > 0
+		real riskBefore = saveKey ? this._allyRiskShare(entity) : 0.0
+
 		_alterations[entity]![key] += value
+
+		if (saveKey) {
+			real riskAfter = this._allyRiskShare(entity)
+			if (riskAfter != riskBefore) this.score += ScoringConfig.DEATH_VALUE * Scoring.getDynamicCoef(entity, Stats.KILL, null) * (riskBefore - riskAfter)
+		}
 
 		// Update danger flags and hashcode
 		if(entity==Fight.self && (

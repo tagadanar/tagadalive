@@ -19,6 +19,7 @@ class ScoringConfig {
 	static integer DEATH_VALUE = -1000
 	static real DEATH_RAMP_LO = 0.9
 	static real DEATH_RAMP_FRAC = 0.0
+	static integer ALLY_SAVE_MODE = 0
 	static real FOCUS_RAMP_LO = 1.0
 	static real FOCUS_RAMP_HI = 2.0
 	static real FOCUS_RAMP_FRAC = 0.0

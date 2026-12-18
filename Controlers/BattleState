@@ -58,6 +58,7 @@ class BattleState {
 
 	// === Ally Danger ===
 	static Map<Entity, real> allyDanger = [:] // [ally: expectedDamageBeforeTheirTurn]
+	static Map<Entity, integer> allyDangerHits = [:]  // enemy hits behind allyDanger (absolute shields count per hit)
 
 	// === Ally Damage Potential ===
 	static Map<Entity, real> allyDamagePotential = [:] // [ally: estimated total raw damage output]
@@ -461,6 +462,7 @@ class BattleState {
 	 */
 	static real computeAllyDanger(Entity ally) {
 		real totalDanger = 0.0
+		integer hits = 0
 		// Get enemies who play before this ally
 		for (Entity entity in ally.entitiesWhoPlayBefore) {
 			if (entity.isFriend) continue // only enemies
@@ -479,6 +481,7 @@ class BattleState {
 					integer uses = 0
 					while (item.cost <= tpLeft && uses < item.maxUse) {
 						totalDanger += itemDmg
+						hits++
 						tpLeft -= item.cost
 						uses++
 						if (item.haveCD) break
@@ -486,6 +489,7 @@ class BattleState {
 				}
 			}
 		}
+		allyDangerHits[ally] = hits
 		return totalDanger
 	}
 
