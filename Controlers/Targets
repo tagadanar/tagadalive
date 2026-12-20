@@ -43,6 +43,7 @@ class Targets{
 		if (targetsId != null) {
 			for(integer targetId in targetsId){
 				if(targetId == Fight.self.id && cell != Fight.selfCell) continue // skip moi mm si c'est pas selfcast
+				if(Fight.getAllAlive()[targetId] == null) continue // a flag (Capture the Flag): in no team, takes no effect
 				// TODO better, handle minrange & fromcell ?
 				setPut(targets, Fight.getEntity(targetId))
 			}

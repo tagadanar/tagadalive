@@ -108,6 +108,7 @@ include('HiddenKnowledges/BossFennel')
 include('HiddenKnowledges/BossPotiMalef')
 include('HiddenKnowledges/BossDalton')
 include('HiddenKnowledges/BossNasu')
+include('HiddenKnowledges/CaptureFlag')
 
 // ────────────────────────────────────────────────────────────────────────────
 // EFFECT CACHE: Caches EffectSnapshots for action pool creation
@@ -183,6 +184,16 @@ function init() {
 		BossFennel.refresh()
 	}
 	Benchmark.stop('BossFennel')
+
+	// Capture the Flag: move the flags first, the normal AI plays what is left
+	if (CaptureFlag.active) {
+		Benchmark.start('CaptureFlag')
+		if (CaptureFlag.execute()) {
+			Fight.refresh()
+			Board.refresh()
+		}
+		Benchmark.stop('CaptureFlag')
+	}
 
 	// BossNasu: samurai/ronin scoring alteration (no actions of its own)
 	BossNasu.refresh()

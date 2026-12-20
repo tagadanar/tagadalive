@@ -1,0 +1,18 @@
+/*
+ * CaptureFlag - Placeholder for Capture the Flag handling
+ *
+ * This is a dummy implementation. The real version moves the flags and places
+ * the leeks in Capture the Flag fights.
+ *
+ * All methods return neutral/no-op values so the AI compiles and runs normally
+ * without Capture the Flag support.
+ */
+class CaptureFlag {
+
+	static boolean active = false
+
+	static void refresh() {}
+	static void addToBoard() {}
+	static boolean execute() { return false }
+	static real gravity(Cell cell) { return 0.0 }
+}

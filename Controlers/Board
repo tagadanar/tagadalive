@@ -47,6 +47,8 @@ class Board {
 			if(entity==Fight.self) continue
 			Board.entityCells[entity.cell] = entity
 		}
+		CaptureFlag.refresh()
+		CaptureFlag.addToBoard()
 		Fight.refreshEntities() // init des entities après avoir refresh les positions sur la map
 	}
 
@@ -61,6 +63,7 @@ class Board {
 			if (entity == Fight.self) continue
 			Board.entityCells[entity.cell] = entity
 		}
+		CaptureFlag.addToBoard()
 	}
 	
 	/*

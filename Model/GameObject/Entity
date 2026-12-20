@@ -68,6 +68,7 @@ class Entity {
 	// booleans
 	boolean isFriend
 	boolean isBulb
+	boolean isFlag = false       // Capture the Flag: an obstacle only CaptureFlag moves
 	boolean isPlant = false      // entityType == ENTITY_PLANT (corn, chilli pepper, prototaxite)
 	boolean isRooted = false     // ADD_STATE value STATE_ROOTED (9) - can't move, be pushed, pulled or repelled (inversion still works)
 	boolean isStatic = false     // ADD_STATE value 11 - no STATE_STATIC constant in leekwars api

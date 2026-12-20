@@ -453,6 +453,8 @@ class MapPosition {
 			return -(MapPosition._punyDistance(cell) - 1) * ScoringConfig.W_PUNY_APPROACH
 		}
 
+		if (CaptureFlag.active) return CaptureFlag.gravity(cell)
+
 		real score = 0.0
 		boolean hasGravity = false
 		for (var x in _gravity_distance) { hasGravity = true; break; }

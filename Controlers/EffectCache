@@ -262,7 +262,7 @@ class EffectCache {
 		// For AREA_POINT, target is entity on aimCell
 		if (item.area == AREA_POINT) {
 			Entity? entityOnCell = Board.entityCells[aimCell]
-			if (entityOnCell != null) return <entityOnCell>
+			if (entityOnCell != null && !entityOnCell.isFlag) return <entityOnCell>
 			return <>
 		}
 
