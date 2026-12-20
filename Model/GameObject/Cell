@@ -93,7 +93,12 @@ class Cell {
 				this.initAreas()
 				s = _AREAS[area]
 			}
-			if (s == null) debugE('unhandled AREA in Cell.getAreaCells(): '+ area)
+			if (s == null) {
+				// Unknown area (new item): its aim cell alone. Returning null froze every turn of the fight
+				debugW('unhandled AREA in Cell.getAreaCells(): '+ area)
+				s = <this>
+				_AREAS[area] = s!
+			}
 		}
 		return s!
 	}
@@ -117,6 +122,9 @@ class Cell {
 		
 		//AREA_FIRST_INLINE
 		_AREAS[AREA_FIRST_INLINE] = <this>
+
+		// AREA_PERPENDICULAR_LINE (leek saber): its two side cells depend on the caster's cell, left out
+		_AREAS[AREA_PERPENDICULAR_LINE] = <this>
 		
 		// AREA_CIRCLE_1
 		result = setUnion(result, this.neighbors)

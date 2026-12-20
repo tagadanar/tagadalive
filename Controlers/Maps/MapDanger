@@ -30,7 +30,7 @@ class MapDanger {
 
 	// Manhattan radius of each area type around the target cell (generator Area.TYPE_*). Laser line and
 	// first-in-line stay within the max range. Absent (enemies/allies-wide areas, unknown): never out of reach.
-	static Map<integer, integer> _AREA_RADIUS = [1: 0, 2: 0, 3: 1, 4: 2, 5: 3, 6: 2, 7: 3, 8: 2, 9: 4, 10: 6, 11: 2, 12: 4, 13: 0]
+	static Map<integer, integer> _AREA_RADIUS = [16: 1, 1: 0, 2: 0, 3: 1, 4: 2, 5: 3, 6: 2, 7: 3, 8: 2, 9: 4, 10: 6, 11: 2, 12: 4, 13: 0]
 
 	/*
 	 * After a truncated enemy round: every enemy item left without a map gets a coarse one, so a cell the
